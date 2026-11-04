@@ -14,9 +14,15 @@ Use this template to complete your project throughout the course. Your Final Pro
 
 ## Overview {#sec-overview}
 
+Nonsense mutations account for roughly 10% of reported gene lesions causing genetic disease; the premature termination codons they introduce can lead to truncated proteins and can also trigger nonsense-mediated mRNA decay (NMD) ([Mort et al., 2008](https://pubmed.ncbi.nlm.nih.gov/18454449/)). In this final project, I use raw sequencing data from [Zhu et al.’s published genome-wide CRISPR screen of NMD](https://doi.org/10.1016/j.celrep.2020.107895) (GEO: GSE144165), and I aim to reassess reported hits, explore additional candidate targets, and understand the screening workflow and its experimental design requirements. James Dowling（my PI), who studies rare genetic muscle disorders, encouraged me to examine other potential targets, while Rachel Stine(my lab manager), whose work includes adipose metabolism and genomic analysis, suggested using the reanalysis to inform future screen design, including sequencing depth, cell numbers, and sgRNA coverage. [here is my github](https://github.com/meijiepan/BMIN5030_Final_Project).
+
 Give a brief a description of your project and its goal(s), what data you are using to complete it, and what two faculty/staff in different fields you have spoken to about your project with a brief summary of what you learned from each person. Include a link to your final project GitHub repository.
 
 ## Introduction {#sec-introduction}
+
+A nonsense mutation can introduce a premature termination codon (PTC; UAA, UAG, or UGA in mRNA) into a coding sequence. This can lead to two major consequences: at the protein level, nonsense mutation may produce a truncated protein that loses its normal function; at the mRNA level, it can trigger nonsense-mediated mRNA decay (NMD), which degrades the mutant mRNA and reduces its abundance. One well-characterized route to NMD occurs when a PTC lies more than approximately 50–55 nucleotides upstream of an exon–exon junction: an exon junction complex remains downstream of the PTC and helps activate UPF1-dependent mRNA degradation ([Singh et al., 2008](https://rnajournal.cshlp.org/content/14/3/563.full)). Understanding how NMD and PTC readthrough are regulated could therefore inform approaches to restoring functional protein production. And my Ph.D. project is about using CRISPR screening method with dual-fluorescence reporter to discover new genetic regulator for PTC readthrough and NMD inihibition. During literature, I found a paper, in which the authors also used a fluorescent reporter and a genome-wide CRISPR screen, [Zhu et al. (2020)](https://doi.org/10.1016/j.celrep.2020.107895) to identify new NMD regulators and they linked NMD regulation to lysosomal function, iron homeostasis, and the ribosome-recycling factor ABCE1. In this project, I reanalyze their raw sequencing data to assess screen quality and guide enrichment, examine whether the available data support additional candidate regulators, and draw lessons for designing future CRISPR screens.
+
+This project is interdisciplinary because it uses computational analysis to answer a biological question: which genes and pathways regulate NMD? After identifying candidate hits, the key challenge is to determine whether they point to a meaningful biological mechanism, as the original study did when it connected NMD to lysosomal function and iron homeostasis ([Zhu et al., 2020](https://doi.org/10.1016/j.celrep.2020.107895)). The analysis also draws on genomics and statistics: I will count sgRNAs from sequencing data, compare their abundance across samples, assess reproducibility, and examine whether candidate genes converge on particular pathways. My conversation with my PI, James Dowling encouraged me to investigate additional biologically relevant targets. And for another view, Rachel Stine suggested using the reanalysis to inform the design of my future CRISPR screens—for example, how many cells I would need to maintain sgRNA coverage before and after sorting, and how to set the fluorescence sorting gate to capture informative cells while retaining enough cells for reliable analysis.
 
 Describe the problem addressed, its significance, and some background to motivate the problem. This should extend what is in the @sec-overview.
 
@@ -29,6 +35,233 @@ Describe the data used and general methodological approach used to address the p
 ## Results {#sec-results}
 
 Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
+
+### Quality control of the mapping from FASTQ to gRNA library counts.
+
+Atfer the alignment the data I get from the FASTQ file to the Brunolle library, I first want to visualize the data (see the table and the figure). Quality control 1: Mapped percentage; mapped and unmapped reads (number); GiniIndex.
+
+```{r}
+count_summary <- read.delim(
+  "data/FASTQ_sgRNA_Count/full/NMD_screen.countsummary.txt",
+)
+
+count_summary
+
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+
+#get the data for mapping (mapping percentage, am I losing a lot of the sgRNA during the process?)
+
+plot_data <- count_summary |>
+  mutate(
+    construct = if_else(grepl("^PTC231", Label), "PTC231", "PTC35"),
+    condition = if_else(grepl("_unsorted_", Label), "Unsorted", "Sorted"),
+    replicate = if_else(grepl("rep1", Label), "Rep 1", "Rep 2"),
+    mapped_percent = Percentage * 100,
+    construct = factor(construct, levels = c("PTC231", "PTC35")),
+    condition = factor(condition, levels = c("Sorted", "Unsorted"))
+  )
+
+bar_data <- plot_data |>
+  group_by(construct, condition) |>
+  summarise(mean_percent = mean(mapped_percent), .groups = "drop")
+
+ggplot() +
+  geom_col(
+    data = bar_data,
+    aes(x = condition, y = mean_percent),
+    fill = "grey80",
+    width = 0.65
+  ) +
+  geom_point(
+    data = plot_data,
+    aes(x = condition, y = mapped_percent, color = replicate),
+    position = position_jitter(width = 0.06, height = 0),
+    size = 3
+  ) +
+  facet_wrap(~ construct, nrow = 1) +
+  scale_y_continuous(
+    name = "Mapped reads (%)",
+    limits = c(0, 100)
+  ) +
+  labs(
+    x = NULL,
+    color = "Replicate",
+    title = "sgRNA read mapping percentage"
+  ) +
+  theme_classic()+
+  geom_hline(yintercept = 90, linetype = "dashed", color = "black") +
+  theme(plot.title = element_text(hjust = 0.5))
+
+#Then I want to show the number of the mapped and unmapped reads.
+label_data <- count_summary |>
+  mutate(
+    construct = if_else(grepl("^PTC231", Label), "PTC231", "PTC35"),
+    condition = if_else(grepl("_unsorted_", Label), "Unsorted", "Sorted"),
+    replicate = if_else(grepl("rep1", Label), "Rep 1", "Rep 2"),
+    Unmapped = Reads - Mapped,
+    sample = paste(condition, replicate),
+    sample = factor(
+      sample,
+      levels = c("Sorted Rep 1", "Sorted Rep 2",
+                 "Unsorted Rep 1", "Unsorted Rep 2")
+    ),
+    mapped_percent = Mapped / Reads * 100,
+    unmapped_percent = Unmapped / Reads * 100
+  )
+
+# 转换成画堆叠柱状图需要的格式
+stack_data <- label_data |>
+  pivot_longer(
+    cols = c(Mapped, Unmapped),
+    names_to = "read_type",
+    values_to = "reads"
+  ) |>
+  mutate(read_type = factor(read_type, levels = c("Unmapped", "Mapped")))
+
+# 作图
+ggplot(stack_data, aes(x = sample, y = reads, fill = read_type)) +
+  geom_col() +
+
+  # Mapped 百分比写在蓝色柱段内
+  geom_text(
+    data = label_data,
+    aes(x = sample, y = Mapped / 2, label = sprintf("%.1f%%", mapped_percent)),
+    inherit.aes = FALSE,
+    color = "white",
+    size = 3
+  ) +
+
+  # Unmapped 百分比写在柱顶上方
+  geom_text(
+    data = label_data,
+    aes(x = sample, y = Reads, label = sprintf("%.1f%%", unmapped_percent)),
+    inherit.aes = FALSE,
+    vjust = -0.4,
+    size = 3
+  ) +
+
+  facet_wrap(~ construct, nrow = 1) +
+  scale_fill_manual(
+    breaks = c("Mapped", "Unmapped"),
+    values = c("Mapped" = "#2878B5", "Unmapped" = "#A9CBE2")
+  ) +
+  scale_y_continuous(
+    name = "Sequencing reads",
+    labels = scales::label_number(scale = 1e-6, suffix = "M"),
+    expand = expansion(mult = c(0, 0.12))
+  ) +
+  labs(
+    x = NULL,
+    fill = NULL,
+    title = "Mapped and unmapped reads per sample"
+  ) +
+  theme_classic() +
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+
+#Then get the plot for GiniIndex, GiniIndex is a factor that could tell you if you have good sgRNA reading. This is from paper:
+# It is perfectly normal for later time points in positive selection experiments to have higher Gini index since a few surviving clones (a few sgRNA with extreme high counts) could dominate the final pool while most of the other cells die (more sgRNAs with zero-count).
+#For unsorted they are all below 0.1, for sorted below 0.2. Good quality.
+
+gini_data <- count_summary |>
+  mutate(
+    construct = if_else(grepl("^PTC231", Label), "PTC231", "PTC35"),
+    condition = if_else(grepl("_unsorted_", Label), "Unsorted", "Sorted"),
+    replicate = if_else(grepl("rep1", Label), "Rep 1", "Rep 2"),
+    group = case_when(
+      construct == "PTC231" & condition == "Sorted"   ~ "231 Sorted",
+      construct == "PTC231" & condition == "Unsorted" ~ "231 Unsorted",
+      construct == "PTC35"  & condition == "Sorted"   ~ "35 Sorted",
+      construct == "PTC35"  & condition == "Unsorted" ~ "35 Unsorted"
+    ),
+    group = factor(
+      group,
+      levels = c("231 Sorted", "231 Unsorted", "35 Sorted", "35 Unsorted")
+    )
+  )
+
+ggplot(gini_data, aes(x = group, y = GiniIndex, color = replicate)) +
+  geom_hline(yintercept = 0.2, linetype = "dashed", color = "black") +
+  geom_hline(yintercept = 0.1, linetype = "dashed", color = "blue") +
+  geom_point(
+    position = position_jitter(width = 0.08, height = 0),
+    size = 3
+  ) +
+  scale_y_continuous(name = "Gini index", limits = c(0, 0.22)) +
+  labs(
+    x = NULL,
+    color = "Replicate",
+    title = "sgRNA read-count evenness"
+  ) +
+  theme_classic() +
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    axis.text.x = element_text(angle = 25, hjust = 1)
+  )
+
+```
+
+Quality control 2: Is the biological replicates good or consistent enough?
+
+```{r}
+counts <- read.delim(
+  "data/FASTQ_sgRNA_Count/full/NMD_screen.count_normalized.txt",
+  check.names = FALSE
+)
+
+names(counts)
+head(counts)
+
+make_pair <- function(data, sample1, sample2, group_name) {
+  data.frame(
+    group = group_name,
+    rep1 = log2(data[[sample1]] + 1),
+    rep2 = log2(data[[sample2]] + 1)
+  )
+}
+
+pairs <- bind_rows(
+  make_pair(counts, "PTC231_sorted_rep1",
+            "PTC231_sorted_rep2", "PTC231 Sorted"),
+  make_pair(counts, "PTC231_unsorted_rep1",
+            "PTC231_unsorted_rep2", "PTC231 Unsorted"),
+  make_pair(counts, "PTC35_sorted_rep1",
+            "PTC35_sorted_rep2", "PTC35 Sorted"),
+  make_pair(counts, "PTC35_unsorted_rep1",
+            "PTC35_unsorted_rep2", "PTC35 Unsorted")
+)
+
+cor_data <- pairs |>
+  group_by(group) |>
+  summarise(
+    correlation = cor(rep1, rep2, method = "pearson"),
+    .groups = "drop"
+  ) |>
+  mutate(label = paste0("Pearson r = ", round(correlation, 3)))
+
+ggplot(pairs, aes(x = rep1, y = rep2)) +
+  geom_point(alpha = 0.2, size = 0.7) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_text(
+    data = cor_data,
+    aes(x = -Inf, y = Inf, label = label),
+    inherit.aes = FALSE,
+    hjust = -0.1,
+    vjust = 1.2
+  ) +
+  facet_wrap(~ group, ncol = 2) +
+  labs(
+    x = "Replicate 1: log2(normalized count + 1)",
+    y = "Replicate 2: log2(normalized count + 1)",
+    title = "Biological replicate correlation"
+  ) +
+  theme_classic() +
+  theme(plot.title = element_text(hjust = 0.5))
+```
 
 ## Conclusion
 
