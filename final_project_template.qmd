@@ -1,7 +1,7 @@
 ---
-title: "Your Title"
+title: "Notification-associated smartphone engagement and cognitive control in adolescents"
 subtitle: "BMIN5030 Final Project"
-author: "FirstName LastName"
+author: "Lani Tran"
 format: html
 editor: visual
 number-sections: true
@@ -10,21 +10,71 @@ embed-resources: true
 
 ------------------------------------------------------------------------
 
-Use this template to complete your project throughout the course. Your Final Project presentation will be based on the contents of this document. Replace the title/name above and text below with your own, but keep the headers. Feel free to change the theme and other display settings, although this is not required.
-
 ## Overview {#sec-overview}
 
-Give a brief a description of your project and its goal(s), what data you are using to complete it, and what two faculty/staff in different fields you have spoken to about your project with a brief summary of what you learned from each person. Include a link to your final project GitHub repository.
+This project examines whether smartphone notifications are associated with adolescents starting to use their phones and whether these patterns relate to cognitive control. I plan to use smartphone sensing data from the Adolescent Brain Cognitive Development (ABCD) Study, focusing on notification timestamps and subsequent phone activity. Discussions with Kate Tran, who works in my lab and is a biostatistician, highlighted the importance of checking data availability and overlap across measures, while my conversation with Dr. Dan-Mircea Mirea, a psychology post-doc in Lyle Ungar's NLP/ML lab, raised a broader question about how well cognitive tasks performed in controlled settings reflect the way adolescents actually manage their attention in everyday life.
 
 ## Introduction {#sec-introduction}
 
-Describe the problem addressed, its significance, and some background to motivate the problem. This should extend what is in the @sec-overview.
+Smartphones are a major part of adolescents' everyday lives, and notifications may interrupt ongoing activities by prompting users to check their devices. Although previous research has examined associations between screen time, smartphone checking, and attention, less is known about how adolescents respond to notifications in their everyday environments. In particular, receiving a notification does not necessarily mean someone interacts with it or starts using their phone. This project aims to examine how often notifications are followed by phone engagement and whether these patterns are associated with differences in cognitive control.
 
-Explain why your problem is interdisciplinary, what fields can contribute to its understanding, and incorporate background related to what you learned from meeting with faculty/staff.
+These questions sit at an intersection of developmental neuroscience/psychology testing and smartphone sensing data using biomedical informatics. Cognitive neuroscience can help explain attention, inhibitory control, and how individuals respond to potential distractions, and the informatics side provides methods to analyze large amounts of behavioral data collected from their phones. My discussions with Kate and Dan helped me think about both the feasibility of linking different measures and the distinction between behaviors observed in everyday life and cognitive abilities measured in controlled tasks.
 
 ## Methods {#sec-methods}
 
-Describe the data used and general methodological approach used to address the problem described in the @sec-introduction. Subsequently, incorporate full R code necessary to retrieve and clean data, and perform analysis. Be sure to include a description of code so that others (including your future self) can understand what you are doing and why.
+\[IN PROGRESS\] Describe the data used and general methodological approach used to address the problem described in the @sec-introduction. Subsequently, incorporate full R code necessary to retrieve and clean data, and perform analysis. Be sure to include a description of code so that others (including your future self) can understand what you are doing and why.
+
+This project uses data from the Adolescent Brain Cognitive Development (ABCD) Study, focusing on smartphone sensing measures collected through EARS in the newest Release 7.0. Preliminary analyses examine the availability and structure of smartphone data across participants and study visits. The primary measures of interest include notification events, screen activity, application use, and cognitive-task performance. An initial challenge is determining which participants have valid smartphone data and whether these measures overlap with cognitive assessments. Another challenge involves interpreting notification events, since the recorded data may not distinguish whether a notification was opened, dismissed, or simply removed. These questions must be addressed before examining associations between notification-related phone engagement and cognitive control.
+
+The first step examines the number of observations, available variables, and structure of the EARS dataset.
+
+```         
+#| eval: false
+
+dim(ears)
+names(ears)[1:40]
+head(ears)
+```
+
+The data contain participant and session identifiers, allowing observations to be examined across study visits.
+
+Then the following code examines the number of observations at each study visit and the availability of notification sensing data.
+
+```         
+#| eval: false
+
+table(ears$session_id)
+table(ears$nt_y_earsadm__notification_indicator,
+      useNA = "ifany")
+```
+
+I also wanted to summarize how many participants are represented at each visit and how many have nonmissing notification indicators.
+
+```         
+#| eval: false
+
+ears |>
+  group_by(session_id) |>
+  summarise(n.participants = n_distinct(participant_id),
+            n.notification = sum(!is.na(nt_y_earsadm__notification_indicator)))
+```
+
+(Examining Repeated Observations) ABCD is a longitudinal study, but not all participants have smartphone sensing data at every visit. I have to see how many study sessions are represented for each participant.
+
+```         
+#| eval: false
+
+ears |>
+  group_by(participant_id) |>
+  summarise(n.visits = n_distinct(session_id)) |>
+  count(n.visits)
+```
+
+This helps determine whether the data support analyses of changes within participants over time or primarily comparisons between participants.
+
+(Linking Smartphone Data to Cognitive Assessments) A subsequent analysis will identify participants with both EARS sensing data and valid cognitive-task assessments, including Emotional Stroop performance. Once the relevant cognitive-task variables and datasets are confirmed, participant and session identifiers can be used to match records.
+
+The eventual analysis will examine whether notification events are followed by new phone-use episodes and whether individual differences in this behavior are associated with cognitive-task performance. The construction of this measure will depend on confirming the definitions and timestamps of the raw notification, screen-state, and app-use records.
 
 ## Results {#sec-results}
 
