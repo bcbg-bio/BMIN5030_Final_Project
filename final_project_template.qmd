@@ -2,10 +2,19 @@
 title: "Data Harmonization of Multisite Neuroimaging Data"
 subtitle: "BMIN5030 Final Project"
 author: "Nurlatifa Zahra Mohd Fuad"
-format: html
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    code-summary: "Show R Code"
 editor: visual
 number-sections: true
 embed-resources: true
+engine: knitr
+execute:
+  enabled: true
+  freeze: false
 ---
 
 ------------------------------------------------------------------------
@@ -26,62 +35,1549 @@ Addressing this challenge requires an interdisciplinary approach that combines n
 
 This project uses a multisite neuroimaging dataset containing FreeSurfer-derived brain structural measurements, provided through the Penn NeuroBridge Lab. The initial analysis will focus on examining the structure and quality of the dataset, identifying missing values, and exploring potential differences in brain measurements across research sites. These exploratory analyses will help determine the extent of site-related variability and inform the selection of an appropriate data harmonization approach. Subsequent analyses will evaluate whether harmonization reduces unwanted site-related differences while preserving meaningful biological variation.
 
-```{r}
-
-library(readxl)
-
-data <- read_excel("freesurferStats.xlsx")
-
-dim(data)
-names(data)
-head(data)
-
-# Examine the structure of the dataset
-str(data)
-
-# Check for missing values in each variable
-colSums(is.na(data))
-
-# Summarize participant demographics
-summary(data)
-
-# Examine control and patient groups
-table(data$isControl, useNA = "ifany")
-
-# Examine FreeSurfer versions
-table(data$freeSurferVer, useNA = "ifany")
-
-# Check for zero values in brain measurements
-brain_cols <- grep("^(Left_|Right_)", names(data), value = TRUE)
-
-colSums(data[brain_cols] == 0, na.rm = TRUE)
-
-# Identify participants with zero brain measurements
-zero_rows <- rowSums(data[brain_cols] == 0, na.rm = TRUE)
-
-# Count participants with at least one zero
-sum(zero_rows > 0)
-
-# Examine affected participants
-data[zero_rows > 0, c("record_id", "isControl", "freeSurferVer")]
-
-# Count zero-valued brain regions for each affected participant
-table(zero_rows[zero_rows > 0])
-```
+### Data Import & Overview
 
 The dataset was imported into R using the `readxl` package. Initial exploratory analysis was performed to examine the dimensions, variable names, data types, and first six observations of the dataset. Missing values were assessed to identify potential data quality issues. Additional analyses examined the distribution of participant groups and FreeSurfer software versions to identify potential sources of variability. These steps provide an initial understanding of the dataset's structure and characteristics, helping inform subsequent data harmonization analyses.
 
-Additional quality-control analysis identified five participants (0.8%) with zero-valued measurements across all 14 examined brain regions. Three were non-controls and two were controls. All five participants were processed using FreeSurfer version 7. These findings suggest potentially missing or unsuccessful brain segmentation measurements rather than true anatomical volumes. The five participants were flagged for potential exclusion from subsequent analyses, pending further investigation. Excluding these participants would leave 607 participants with nonzero measurements across the examined brain regions.
+```{r}
+
+#| label: tbl-dataset-overview
+#| tbl-cap: "Overview of the Original Dataset"
+#| message: false
+#| warning: false
+
+library(readxl)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# Import dataset
+data <- read_excel("freesurferStats.xlsx")
+
+# Examine dataset
+dataset_overview <- data.frame(
+  Characteristic = c("Participants", "Variables"),
+  Count = c(nrow(data), ncol(data))
+)
+
+knitr::kable(
+  dataset_overview,
+  col.names = c("Characteristic", "Count")
+)
+```
+
+### Data Quality Assessment
+
+Data quality was assessed by examining missing values across all 21 variables and identifying duplicate participant records. The number and percentage of missing observations were calculated for each variable. Duplicate participant identifiers were also examined to ensure that individual records were not repeated in the dataset.
+
+```{r}
+#| label: tbl-missing-data
+#| tbl-cap: "Missing Values Across Dataset Variables"
+
+# Check missing values
+missing_summary <- data.frame(
+  variable = names(data),
+  missing_count = colSums(is.na(data)),
+  missing_percent = round(colMeans(is.na(data)) * 100, 2)
+)
+
+# Display formatted missing-data summary
+missing_summary <- missing_summary |>
+  arrange(desc(missing_count))
+
+knitr::kable(
+  missing_summary,
+  col.names = c(
+    "Variable",
+    "Missing Values",
+    "Missing (%)"
+  ),
+  row.names = FALSE,
+  align = c("l", "r", "r")
+)
+```
+
+```{r}
+#| label: check-duplicate-records
+
+# Check duplicate participant IDs
+duplicate_count <- sum(duplicated(data$record_id))
+
+# Display duplicate count
+cat("Number of duplicate participant IDs:", duplicate_count, "\n")
+
+# Examine duplicated participants if any are found
+if (duplicate_count > 0) {
+  duplicate_records <- data |>
+    filter(
+      duplicated(record_id) |
+        duplicated(record_id, fromLast = TRUE)
+    )
+
+  knitr::kable(duplicate_records)
+}
+```
+
+### Participant and Technical Characteristics
+
+Participant and technical characteristics were examined to describe the composition of the dataset and identify potential sources of variability. Descriptive summaries were generated for the available variables, and the distributions of control status and FreeSurfer software versions were assessed. A cross-tabulation of participant groups and FreeSurfer versions was also performed to determine whether software version differed between groups.
+
+```{r}
+#| label: dataset-characteristics
+
+# Summarize dataset characteristics
+summary(data)
+```
+
+```{r}
+#| label: tbl-participant-characteristics
+#| tbl-cap: "Participant Group Distribution Before Data Cleaning"
+
+# Examine control and non-control groups
+group_summary <- data |>
+  count(isControl, name = "Participants") |>
+  mutate(
+    Group = case_when(
+      isControl == TRUE ~ "Control",
+      isControl == FALSE ~ "Non-control",
+      TRUE ~ "Missing"
+    ),
+    Percentage = round(Participants / sum(Participants) * 100, 1)
+  ) |>
+  select(Group, Participants, Percentage)
+
+knitr::kable(
+  group_summary,
+  col.names = c(
+    "Participant Group",
+    "Participants (n)",
+    "Percentage (%)"
+  ),
+  row.names = FALSE
+)
+```
+
+```{r}
+#| label: tbl-freesurfer-characteristics
+#| tbl-cap: "FreeSurfer Software Versions Across Participant Groups"
+
+# Examine FreeSurfer versions
+version_summary <- data |>
+  mutate(
+    Group = case_when(
+      isControl == TRUE ~ "Control",
+      isControl == FALSE ~ "Non-control",
+      TRUE ~ "Missing"
+    ),
+    FreeSurfer_Version = as.character(freeSurferVer)
+  ) |>
+  count(FreeSurfer_Version, Group, name = "Participants") |>
+  arrange(FreeSurfer_Version, Group)
+
+knitr::kable(
+  version_summary,
+  col.names = c(
+    "FreeSurfer Version",
+    "Participant Group",
+    "Participants (n)"
+  ),
+  row.names = FALSE
+)
+```
+
+### Brain Measurement Quality Assessment
+
+Brain measurement quality was assessed by checking for zero values across 14 brain regions in the dataset. We counted the number of zero-valued measurements in each region and identified participants who had at least one zero-valued measurement. We also examined how many brain regions were affected for each participant and compared these findings between controls and non-controls and across FreeSurfer versions. In addition, we checked for zero or missing estimated total intracranial volume (ICV), which represents the overall volume within the skull. These checks helped identify participants with potentially incomplete or unsuccessful brain segmentation and determine which records should be excluded before further analysis.
+
+```{r}
+#| label: identify-brain-regions
+
+# Identify brain measurement columns
+brain_cols <- grep(
+  "^(Left_|Right_)",
+  names(data),
+  value = TRUE
+)
+
+# Display the number of identified brain regions
+cat("Number of brain regions:", length(brain_cols), "\n")
+
+# Display identified brain regions
+brain_cols
+```
+
+```{r}
+#| label: tbl-zero-brain-measurements
+#| tbl-cap: "Zero-Valued Measurements Across Brain Regions"
+
+# Count zero-valued measurements by region
+zero_summary <- data.frame(
+  region = brain_cols,
+  zero_count = sapply(
+    data[brain_cols],
+    function(x) sum(x == 0, na.rm = TRUE)
+  )
+)
+
+zero_summary <- zero_summary |>
+  arrange(desc(zero_count))
+
+knitr::kable(
+  zero_summary,
+  col.names = c(
+    "Brain Region",
+    "Zero-Valued Measurements (n)"
+  ),
+  row.names = FALSE,
+  align = c("l", "r")
+)
+```
+
+```{r}
+#| label: zero-measurement-participants
+
+# Identify participants with zero brain measurements
+zero_rows <- rowSums(
+  data[brain_cols] == 0,
+  na.rm = TRUE
+)
+
+# Count affected participants
+cat(
+  "Participants with one or more zero-valued brain measurements:",
+  sum(zero_rows > 0),
+  "\n"
+)
+
+# Examine affected participants
+affected_participants <- data[zero_rows > 0,
+  c("record_id", "isControl", "freeSurferVer")
+]
+
+knitr::kable(
+  affected_participants,
+  col.names = c(
+    "Participant ID",
+    "Control Status",
+    "FreeSurfer Version"
+  ),
+  row.names = FALSE
+)
+
+# Count zero-valued regions per affected participant
+table(zero_rows[zero_rows > 0])
+
+# Compare zero measurements by participant group
+table(
+  data$isControl,
+  zero_rows > 0,
+  useNA = "ifany"
+)
+
+# Compare zero measurements by FreeSurfer version
+table(
+  data$freeSurferVer,
+  zero_rows > 0,
+  useNA = "ifany"
+)
+```
+
+```{r}
+#| label: tbl-zero-intracranial-volume
+#| tbl-cap: "Participants With Zero or Missing Estimated Intracranial Volume"
+
+# Check for zero or missing intracranial volume
+icv_affected <- data |>
+  filter(
+    is.na(EstimatedTotalIntraCranialVol) |
+      EstimatedTotalIntraCranialVol == 0
+  ) |>
+  select(
+    record_id,
+    isControl,
+    freeSurferVer,
+    EstimatedTotalIntraCranialVol
+  )
+
+# Count affected records
+cat(
+  "Participants with zero or missing intracranial volume:",
+  nrow(icv_affected),
+  "\n"
+)
+
+# Display affected records
+knitr::kable(
+  icv_affected,
+  col.names = c(
+    "Participant ID",
+    "Control Status",
+    "FreeSurfer Version",
+    "Estimated Intracranial Volume"
+  ),
+  row.names = FALSE
+)
+```
+
+### Data Cleaning
+
+After identifying potential data quality issues, the dataset was cleaned by removing participants with zero-valued measurements in any of the 14 brain regions or with missing, zero, or negative estimated total intracranial volume (ICV). These measurements may indicate incomplete or unsuccessful brain segmentation, which could affect subsequent analyses. Participants meeting either exclusion criterion were flagged and removed from the dataset. After cleaning, the remaining records were checked to confirm that no zero-valued brain measurements or invalid ICV values remained. The number of participants and the distribution of controls and non-controls were also examined to verify the final dataset used for further analysis.
+
+```{r}
+#| label: identify-exclusions
+
+# Preserve original dataset
+data_clean <- data
+
+# Identify participants with zero brain measurements
+zero_brain <- rowSums(
+  data[brain_cols] == 0,
+  na.rm = TRUE
+) > 0
+
+# Identify participants with invalid intracranial volume
+invalid_icv <- is.na(data$EstimatedTotalIntraCranialVol) |
+  data$EstimatedTotalIntraCranialVol <= 0
+
+# Compare both quality-control conditions
+table(
+  Zero_Brain_Measurements = zero_brain,
+  Invalid_ICV = invalid_icv
+)
+
+# Flag participants with potential segmentation issues
+data_clean <- data_clean |>
+  mutate(
+    flag_exclusion = zero_brain | invalid_icv
+  )
+
+# Count flagged participants
+cat(
+  "Participants flagged for exclusion:",
+  sum(data_clean$flag_exclusion),
+  "\n"
+)
+```
+
+```{r}
+#| label: tbl-excluded-participants
+#| tbl-cap: "Participants Excluded Following Brain Measurement Quality Assessment"
+
+# Identify excluded participants from the original dataset
+excluded_participants <- data |>
+  mutate(
+    flag_exclusion = zero_brain | invalid_icv
+  ) |>
+  filter(flag_exclusion) |>
+  select(
+    record_id,
+    isControl,
+    freeSurferVer,
+    EstimatedTotalIntraCranialVol
+  )
+
+# Display excluded participants
+knitr::kable(
+  excluded_participants,
+  col.names = c(
+    "Participant ID",
+    "Control Status",
+    "FreeSurfer Version",
+    "Estimated Intracranial Volume"
+  ),
+  row.names = FALSE
+)
+
+# Create cleaned dataset from the original data
+data_clean <- data |>
+  filter(!(zero_brain | invalid_icv))
+```
+
+```{r}
+#| label: verify-cleaned-dataset
+
+# Verify cleaned dataset dimensions
+dim(data_clean)
+
+# Confirm no zero-valued brain measurements remain
+colSums(data_clean[brain_cols] == 0, na.rm = TRUE)
+
+# Confirm no invalid intracranial volumes remain
+sum(
+  is.na(data_clean$EstimatedTotalIntraCranialVol) |
+    data_clean$EstimatedTotalIntraCranialVol <= 0
+)
+
+# Confirm participant distribution after cleaning
+table(data_clean$isControl)
+
+# Confirm the number of excluded participants
+nrow(data) - nrow(data_clean)
+```
+
+Participants with zero-valued measurements across the examined brain regions and invalid estimated total intracranial volumes were identified as potential FreeSurfer segmentation failures. These observations were excluded from the primary analysis to prevent invalid anatomical measurements from influencing subsequent exploratory analyses and harmonization. The original dataset was preserved, and all cleaning procedures were performed on a separate copy.
+
+### Exploratory Data Analysis
+
+#### Participant Groups and FreeSurfer Versions
+
+##### Participant Group Distribution
+
+```{r}
+
+#| label: fig-participant-groups
+#| fig-cap: "Distribution of Participant Groups"
+
+# Create readable participant group labels
+data_eda <- data_clean |>
+  mutate(
+    group = case_when(
+      isControl == TRUE ~ "Control",
+      isControl == FALSE ~ "Non-control",
+      TRUE ~ "Unknown"
+    ),
+    group = factor(group, levels = c("Control", "Non-control"))
+  )
+
+# Plot 1: Participant group distribution
+p1 <- ggplot(
+  data_eda,
+  aes(x = group, fill = group)
+) +
+  geom_bar(width = 0.5) +
+  geom_text(
+    stat = "count",
+    aes(label = after_stat(count)),
+    vjust = -0.7,
+    size = 5,
+    fontface = "bold"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Control" = "#F8766D",
+      "Non-control" = "#00BFC4"
+    )
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.12))
+  ) +
+  labs(
+    title = "Distribution of Participant Groups",
+    x = "Participant Group",
+    y = "Number of Participants"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(face = "bold")
+  )
+
+print(p1)
+```
+
+##### FreeSurfer Version Distribution
+
+```{r}
+
+#| label: fig-freesurfer-versions
+#| fig-cap: "Distribution of FreeSurfer Versions"
+
+# Plot 2: FreeSurfer version distribution
+p2 <- ggplot(
+  data_eda,
+  aes(x = factor(freeSurferVer))
+) +
+  geom_bar(
+    fill = "steelblue",
+    width = 0.5
+  ) +
+  geom_text(
+    stat = "count",
+    aes(label = after_stat(count)),
+    vjust = -0.7,
+    size = 5,
+    fontface = "bold"
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.12))
+  ) +
+  labs(
+    title = "Distribution of FreeSurfer Versions",
+    x = "FreeSurfer Version",
+    y = "Number of Participants"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold")
+  )
+
+print(p2)
+```
+
+##### FreeSurfer Version by Group
+
+```{r}
+#| label: fig-freesurfer-groups
+#| fig-cap: "Participant Groups by FreeSurfer Version"
+
+# Plot 3: FreeSurfer version by participant group
+
+p3 <- ggplot(
+  data_eda,
+  aes(x = factor(freeSurferVer), fill = group)
+) +
+  geom_bar(
+    position = position_dodge(width = 0.8),
+    width = 0.5
+  ) +
+  geom_text(
+    stat = "count",
+    aes(label = after_stat(count)),
+    position = position_dodge(width = 0.8),
+    vjust = -0.7,
+    size = 5,
+    fontface = "bold"
+  ) +
+  labs(
+    title = "Participant Groups by FreeSurfer Version",
+    x = "FreeSurfer Version",
+    y = "Number of Participants",
+    fill = "Group"
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.12))
+  ) +
+  theme_minimal()
+
+print(p3)
+```
+
+#### Distribution of Regional Brain Volumes
+
+```{r}
+#| label: fig-brain-distribution
+#| fig-cap: "Distribution of Regional Brain Volumes"
+
+# Convert brain measurements to long format
+brain_long <- data_eda |>
+  select(record_id, group, all_of(brain_cols)) |>
+  pivot_longer(
+    cols = all_of(brain_cols),
+    names_to = "region",
+    values_to = "volume"
+  )
+
+# Examine distributions across brain regions
+ggplot(brain_long, aes(x = volume)) +
+  geom_histogram(
+    bins = 30,
+    fill = "steelblue",
+    color = "white"
+  ) +
+  facet_wrap(~ region, scales = "free") +
+  labs(
+    title = "Distribution of Regional Brain Volumes",
+    x = "Brain Volume",
+    y = "Frequency"
+  ) +
+  theme_minimal()
+```
+
+#### Brain Volumes by Participant Group
+
+```{r}
+#| label: fig-group-comparison
+#| fig-cap: "Regional Brain Volumes by Participant Group"
+
+ggplot(
+  brain_long,
+  aes(x = group, y = volume, fill = group)
+) +
+  geom_boxplot(outlier.alpha = 0.4) +
+  facet_wrap(~ region, scales = "free_y") +
+  labs(
+    title = "Regional Brain Volumes by Participant Group",
+    x = "Participant Group",
+    y = "Brain Volume",
+    fill = "Group"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+#### Intracranial Volume Distribution
+
+```{r}
+#| label: fig-icv-distribution
+#| fig-cap: "Distribution of Estimated Total Intracranial Volume"
+
+ggplot(
+  data_eda,
+  aes(x = EstimatedTotalIntraCranialVol)
+) +
+  geom_histogram(
+    bins = 30,
+    fill = "steelblue",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Estimated Intracranial Volume",
+    x = "Estimated Intracranial Volume",
+    y = "Number of Participants"
+  ) +
+  theme_minimal()
+```
+
+#### Participant ID Prefix Investigation
+
+```{r}
+#| label: fig-prefix-distribution	
+#| fig-cap: "Distribution of Participant ID Prefixes"
+
+## Whether dataset contains a variable identifying the acquisition site
+
+# Examine available variables
+names(data_clean)
+
+# Explore participant ID patterns
+data_clean |>
+  mutate(
+    id_prefix = sub("^sub-([A-Za-z]+).*", "\\1", record_id)
+  ) |>
+  count(id_prefix, sort = TRUE)
+
+
+## Investigatin ID prefixes
+
+# Extract participant ID prefixes
+data_eda <- data_eda |>
+  mutate(
+    id_prefix = sub(
+      "^sub-([A-Za-z]+).*",
+      "\\1",
+      record_id
+    )
+  )
+
+# Count participants by ID prefix
+prefix_summary <- data_eda |>
+  count(id_prefix, sort = TRUE)
+
+print(prefix_summary, n = Inf)
+
+# Examine control/non-control composition
+prefix_group_summary <- data_eda |>
+  count(id_prefix, group) |>
+  pivot_wider(
+    names_from = group,
+    values_from = n,
+    values_fill = 0
+  )
+
+print(prefix_group_summary, n = Inf)
+
+# Visualize participant counts
+ggplot(
+  data_eda,
+  aes(x = reorder(id_prefix, id_prefix,
+                  function(x) -length(x)),
+      fill = group)
+) +
+  geom_bar() +
+  coord_flip() +
+  labs(
+    title = "Participant Distribution by ID Prefix",
+    x = "Participant ID Prefix",
+    y = "Number of Participants",
+    fill = "Group"
+  ) +
+  theme_minimal()
+```
+
+#### Candidate Site Family Classification
+
+```{r}
+#| label: classify-site-families
+
+# Extract participant ID prefixes from record_id
+# Remove the trailing numbers from each participant identifier
+data_eda <- data_eda |>
+  mutate(
+    id_prefix = sub("[0-9]+$", "", sub("^sub-", "", as.character(record_id)))
+  )
+
+# Group participant ID prefixes into seven broader families
+# These categories are exploratory, not verified scanning sites
+data_eda <- data_eda |>
+  mutate(
+    prefix_family = case_when(
+      startsWith(id_prefix, "EMO") ~ "EMO",
+      startsWith(id_prefix, "MUS") ~ "MUS",
+      startsWith(id_prefix, "PEN") ~ "PEN",
+      startsWith(id_prefix, "NYU") ~ "NYU",
+      startsWith(id_prefix, "NOR") ~ "NOR",
+      startsWith(id_prefix, "PIT") ~ "PIT",
+      startsWith(id_prefix, "HUM") ~ "HUM",
+      TRUE ~ "Other"
+    )
+  )
+
+# Count controls and non-controls within each candidate family
+site_family_counts <- data_eda |>
+  count(prefix_family, group)
+
+print(site_family_counts)
+
+# Check that all participants were assigned correctly
+table(data_eda$prefix_family)
+```
+
+```{r}
+#| label: tbl-prefix-classification
+#| tbl-cap: "Participant ID Prefixes and Candidate Site Family Classification"
+
+# Create a summary table of participant ID prefixes
+prefix_table <- data_eda |>
+  count(id_prefix, prefix_family, name = "n") |>
+  arrange(prefix_family, id_prefix)
+
+# Display the formatted table
+knitr::kable(
+  prefix_table,
+  col.names = c(
+    "Participant ID Prefix",
+    "Candidate Site Family",
+    "Participants (n)"
+  ),
+  align = c("l", "l", "r")
+)
+```
+
+#### Brain Volumes Across Candidate Site Families
+
+```{r}
+#| label: fig-site-brain-volumes
+#| fig-cap: "Regional Brain Volumes Across Candidate Site Families"
+
+# Examine brain volumes across candidate site families
+
+brain_site_long <- data_eda |>
+  select(
+    record_id,
+    prefix_family,
+    group,
+    all_of(brain_cols)
+  ) |>
+  pivot_longer(
+    cols = all_of(brain_cols),
+    names_to = "region",
+    values_to = "volume"
+  )
+
+# Compare regional brain volumes across candidate sites
+ggplot(
+  brain_site_long,
+  aes(
+    x = prefix_family,
+    y = volume,
+    fill = prefix_family
+  )
+) +
+  geom_boxplot(outlier.alpha = 0.3) +
+  facet_wrap(~ region, scales = "free_y") +
+  labs(
+    title = "Regional Brain Volumes Across Candidate Site Families",
+    x = "Candidate Site Family",
+    y = "Brain Volume"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    )
+  )
+```
+
+#### Demographic Co-variate Assessment
+
+```{r}
+# Examine available demographic variables
+  names(data_clean)
+
+# Examine demographic variable distributions
+summary(data_clean$sexisMale)
+
+# Check whether age is available
+grep(
+  "age",
+  names(data_clean),
+  value = TRUE,
+  ignore.case = TRUE
+)
+
+# Examine sex distribution across candidate site families
+table(
+  data_eda$prefix_family,
+  data_eda$sexisMale,
+  useNA = "ifany"
+)
+```
+
+#### Age Distributions Across Candidate Site Families
+
+```{r}
+#| label: fig-site-age
+#| fig-cap: "Age Distributions Across Candidate Site Families"
+
+# Summarize age by candidate site family
+age_summary <- data_eda |>
+  group_by(prefix_family) |>
+  summarise(
+    n = n(),
+    mean_age = mean(age, na.rm = TRUE),
+    median_age = median(age, na.rm = TRUE),
+    sd_age = sd(age, na.rm = TRUE),
+    min_age = min(age, na.rm = TRUE),
+    max_age = max(age, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+print(age_summary)
+
+# Visualize age distributions across candidate sites
+ggplot(
+  data_eda,
+  aes(x = prefix_family, y = age, fill = prefix_family)
+) +
+  geom_boxplot(
+    outlier.alpha = 0.3,
+    staplewidth = 0.5
+  ) +
+  labs(
+    title = "Age Distribution Across Candidate Site Families",
+    x = "Candidate Site Family",
+    y = "Age (years)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+### Data Harmonization
+
+#### Assessment of Site Metadata
+
+```{r}
+#| label: site-metadata-assessment
+
+# Check for explicit acquisition-site variables
+site_columns <- grep(
+  "site|scanner|center|centre|institution|manufacturer|field",
+  names(data_clean),
+  value = TRUE,
+  ignore.case = TRUE
+)
+
+print(site_columns)
+```
+
+```{r}
+#| label: tbl-site-distribution
+#| tbl-cap: "Participant Distribution Across Candidate Site Families"
+
+# Create candidate site family summary
+site_table <- data_eda |>
+  count(prefix_family, group) |>
+  pivot_wider(
+    names_from = group,
+    values_from = n,
+    values_fill = 0
+  ) |>
+  mutate(
+    Total = Control + `Non-control`,
+    Percent = round(Total / nrow(data_eda) * 100, 1)
+  ) |>
+  arrange(desc(Total)) |>
+  select(
+    `Candidate Site Family` = prefix_family,
+    Total,
+    Control,
+    `Non-control`,
+    Percent
+  )
+
+# Add total row
+site_table <- bind_rows(
+  site_table,
+  tibble(
+    `Candidate Site Family` = "Total",
+    Total = sum(site_table$Total),
+    Control = sum(site_table$Control),
+    `Non-control` = sum(site_table$`Non-control`),
+    Percent = 100
+  )
+)
+
+# Format percentage column
+site_table <- site_table |>
+  mutate(
+    Percent = paste0(sprintf("%.1f", Percent), "%")
+  )
+
+# Display formatted table
+knitr::kable(
+  site_table,
+  col.names = c(
+    "Candidate Site Family",
+    "Total (n)",
+    "Control (n)",
+    "Non-control (n)",
+    "% of Dataset"
+  ),
+  align = c("l", "r", "r", "r", "r")
+)
+```
+
+The cleaned dataset included 607 participants distributed across seven candidate site families. The largest families were EMO (35.1%), MUS (29.5%), and PEN (18.8%). Participant group composition varied across families, with HUM consisting exclusively of controls. Because acquisition-site metadata were unavailable, these families were considered exploratory groupings based on participant ID prefixes rather than confirmed acquisition sites.
+
+#### Assessment of Potential Batch Effects
+
+Potential batch effects were investigated by examining differences in regional brain volumes across candidate site families derived from participant ID prefixes. Demographic and biological covariates, including age, sex, estimated intracranial volume, and participant group, were also considered. Because the candidate families have not been verified as acquisition sites, observed differences were interpreted as exploratory evidence of possible heterogeneity rather than confirmed scanner or site effects.
+
+##### Regional Brain Volume Differences
+
+```{r}
+
+brain_site_long <- data_eda |>
+  select(
+    record_id,
+    prefix_family,
+    group,
+    all_of(brain_cols)
+  ) |>
+  pivot_longer(
+    cols = all_of(brain_cols),
+    names_to = "region",
+    values_to = "volume"
+  )
+
+ggplot(
+  brain_site_long,
+  aes(
+    x = prefix_family,
+    y = volume,
+    fill = prefix_family
+  )
+) +
+  geom_boxplot(
+    outlier.alpha = 0.3,
+    staplewidth = 0.5
+  ) +
+  facet_wrap(~ region, scales = "free_y") +
+  labs(
+    title = "Regional Brain Volumes Across Candidate Site Families",
+    x = "Candidate Site Family",
+    y = "Brain Volume"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+```
+
+##### Compare Covariates Across Candidate Site Families
+
+```{r}
+
+covariate_summary <- data_eda |>
+  group_by(prefix_family) |>
+  summarise(
+    N = n(),
+    Mean_Age = round(mean(age, na.rm = TRUE), 1),
+    SD_Age = round(sd(age, na.rm = TRUE), 1),
+    Male_Percent = round(
+      mean(sexisMale == TRUE, na.rm = TRUE) * 100, 1
+    ),
+    Mean_ICV = round(
+      mean(EstimatedTotalIntraCranialVol, na.rm = TRUE), 1
+    ),
+    Control_Percent = round(
+      mean(group == "Control", na.rm = TRUE) * 100, 1
+    ),
+    .groups = "drop"
+  )
+
+knitr::kable(
+  covariate_summary,
+  col.names = c(
+    "Candidate Site Family",
+    "N",
+    "Mean Age",
+    "SD Age",
+    "Male (%)",
+    "Mean ICV",
+    "Control (%)"
+  ),
+  caption = "Demographic and Biological Covariates Across Candidate Site Families",
+  digits = 1
+)
+```
+
+##### Compare Covariates Across Candidate Site Families
+
+```{r}
+
+library(broom)
+
+# Check the categories available for the statistical models
+table(data_eda$prefix_family, useNA = "ifany")
+table(data_eda$group, useNA = "ifany")
+table(data_eda$sexisMale, useNA = "ifany")
+
+batch_results <- lapply(brain_cols, function(region_name) {
+
+  model_data <- data_eda |>
+    select(
+      prefix_family,
+      age,
+      sexisMale,
+      group,
+      EstimatedTotalIntraCranialVol,
+      all_of(region_name)
+    ) |>
+    rename(volume = all_of(region_name)) |>
+    drop_na()
+
+  reduced_model <- lm(
+    volume ~ age + sexisMale + group +
+      EstimatedTotalIntraCranialVol,
+    data = model_data
+  )
+
+  full_model <- lm(
+    volume ~ prefix_family + age + sexisMale + group +
+      EstimatedTotalIntraCranialVol,
+    data = model_data
+  )
+
+  comparison <- anova(reduced_model, full_model)
+
+  tibble(
+    region = region_name,
+    p_value = comparison$`Pr(>F)`[2]
+  )
+}) |>
+  bind_rows() |>
+  mutate(
+    adjusted_p = p.adjust(p_value, method = "BH"),
+    significant = adjusted_p < 0.05
+  ) |>
+  arrange(adjusted_p)
+
+knitr::kable(
+  batch_results,
+  col.names = c(
+    "Brain Region",
+    "P-value",
+    "BH-adjusted P-value",
+    "Significant"
+  ),
+  caption = "Adjusted Associations Between Candidate Site Family and Regional Brain Volume",
+  digits = 4
+)
+```
+
+#### Assessment of Harmonization Feasibility
+
+Before adjusting the brain measurements, we examined whether differences between candidate site families could be separated from differences in participant characteristics. These characteristics included age, sex, and whether participants belonged to the control or non-control group.
+
+Because the dataset did not provide confirmed scanning locations, we used participant ID groups as possible site categories. We then checked whether the statistical model could distinguish these factors without them completely overlapping. This helps determine whether data harmonization may be appropriate.
+
+```{r}
+# Add candidate site family to participant-level data
+
+# Prepare participant-level data for harmonization
+# Remove an existing prefix_family column to avoid duplicate names
+
+site_lookup <- brain_site_long |>
+  distinct(record_id, prefix_family)
+
+data_harmonization <- data_eda |>
+  select(-any_of("prefix_family")) |>
+  left_join(site_lookup, by = "record_id") |>
+  mutate(
+    prefix_family = factor(prefix_family),
+    group = factor(group)
+  )
+
+# Verify the joined dataset
+cat("Participants:", nrow(data_harmonization), "\n")
+cat(
+  "Missing site families:",
+  sum(is.na(data_harmonization$prefix_family)),
+  "\n"
+)
+
+# Check that every participant has a site-family assignment
+cat("Participants:", nrow(data_harmonization), "\n")
+cat("Missing site families:",
+    sum(is.na(data_harmonization$prefix_family)), "\n")
+
+# Check whether the harmonization model is identifiable
+combat_design <- model.matrix(
+  ~ prefix_family + age + sexisMale + group,
+  data = data_harmonization
+)
+
+design_rank <- qr(combat_design)$rank
+design_columns <- ncol(combat_design)
+
+cat("Number of columns:", design_columns, "\n")
+cat("Matrix rank:", design_rank, "\n")
+
+if (design_rank == design_columns) {
+  cat("The design matrix is full rank.\n")
+} else {
+  cat("The design matrix is rank deficient.\n")
+}
+```
+
+Before applying data harmonization, examination whether differences associated with candidate site families could be distinguished from differences in participant characteristics, including age, sex, and control or non-control status.
+
+This assessment included all 607 participants in the cleaned dataset, with no missing candidate site family assignments. A statistical design matrix was created using candidate site family, age, sex, and participant group. The matrix contained 10 columns and had a rank of 10, indicating that the variables did not have perfect linear relationships with one another. These findings suggest that the proposed variables can be included together in a statistical model.
+
+However, because candidate site families were identified using participant ID patterns rather than confirmed scanning locations, we cannot determine whether differences between these groups are caused by scanning procedures or by characteristics of the participants.
+
+Therefore, although the initial statistical assessment was successful, further evaluation is needed to determine whether data harmonization is appropriate for this dataset.
+
+#### Assessment of Participant Group Overlap Across Candidate Site Families
+
+Before applying harmonization, we examined whether controls and non-controls were represented across the candidate site families. This is important because differences in participant composition may make it difficult to separate potential site-related effects from biological differences between groups.
+
+We calculated the number and percentage of controls and non-controls within each candidate site family. We also identified families containing participants from only one group, as these may present additional challenges for harmonization.
+
+```{r}
+#| label: tbl-group-overlap
+#| tbl-cap: "Participant Counts and Percentages Across Candidate Site Families"
+
+# Count controls and non-controls within each candidate site family
+group_overlap <- data_harmonization |>
+  count(prefix_family, group, name = "n") |>
+  group_by(prefix_family) |>
+  mutate(
+    total = sum(n),
+    percentage = round(100 * n / total, 1)
+  ) |>
+  ungroup()
+
+# Create summary table
+overlap_summary <- group_overlap |>
+  select(prefix_family, group, n, percentage) |>
+  pivot_wider(
+    names_from = group,
+    values_from = c(n, percentage),
+    names_glue = "{.value}_{group}",
+    values_fill = 0
+  )
+
+# Display table
+knitr::kable(
+  overlap_summary,
+  digits = 1
+)
+```
+
+```{r}
+#| label: tbl-site-group-composition
+#| tbl-cap: "Participant Groups Represented Across Candidate Site Families"
+
+# Identify which groups are present at each candidate site
+site_overlap_check <- group_overlap |>
+  group_by(prefix_family) |>
+  summarise(
+    Control = any(group == "Control" & n > 0),
+    `Non-control` = any(group == "Non-control" & n > 0),
+    .groups = "drop"
+  ) |>
+  mutate(
+    `Group Composition` = case_when(
+      Control & `Non-control` ~ "Both groups (Control and Non-control)",
+      Control ~ "Control only",
+      `Non-control` ~ "Non-control only",
+      TRUE ~ "No participants"
+    )
+  ) |>
+  select(
+    `Candidate Site Family` = prefix_family,
+    `Group Composition`
+  )
+
+# Display group composition
+knitr::kable(
+  site_overlap_check,
+  col.names = c(
+    "Candidate Site Family",
+    "Participant Groups Represented"
+  )
+)
+```
+
+### Statistical Analysis
+
+#### Univariate Statistical Analysis
+
+Univariate statistical analysis was performed to examine differences in regional brain volumes between controls and non-controls. Each of the 14 brain regions was analyzed separately using Welch's two-sample t-test, which compares the mean brain volume between two independent groups without assuming equal variances. The analysis used the cleaned dataset containing 607 participants. This initial comparison was performed without adjusting for age, sex, intracranial volume, or candidate site family. The results provide a baseline for evaluating whether observed group differences remain after accounting for additional variables in subsequent analyses.
+
+```{r}
+#| label: tbl-univariate-results
+#| tbl-cap: "Univariate Comparison of Regional Brain Volumes Between Controls and Non-controls"
+
+# Prepare regional brain volume data
+brain_long <- data_clean |>
+  mutate(
+    group = if_else(isControl, "Control", "Non-control")
+  ) |>
+  pivot_longer(
+    cols = all_of(brain_cols),
+    names_to = "region",
+    values_to = "volume"
+  )
+
+# Perform Welch's two-sample t-test for each brain region
+univariate_results <- brain_long |>
+  group_by(region) |>
+  summarise(
+    control_mean = mean(volume[group == "Control"], na.rm = TRUE),
+    noncontrol_mean = mean(volume[group == "Non-control"], na.rm = TRUE),
+    p_value = t.test(
+      volume ~ group,
+      var.equal = FALSE
+    )$p.value,
+    .groups = "drop"
+  ) |>
+  mutate(
+    adjusted_p = p.adjust(p_value, method = "BH"),
+    significant = adjusted_p < 0.05
+  ) |>
+  arrange(adjusted_p)
+
+# Display results
+knitr::kable(
+  univariate_results,
+  col.names = c(
+    "Brain Region",
+    "Control Mean",
+    "Non-control Mean",
+    "P-value",
+    "BH-adjusted P-value",
+    "Significant"
+  ),
+  digits = 4,
+  row.names = FALSE
+)
+```
+
+#### Multivariable Linear Regression
+
+Multivariable linear regression was performed to examine the relationship between participant group and regional brain volumes while accounting for other factors that may influence brain measurements. Separate regression models were fitted for each of the 14 brain regions. Participant group was the main variable of interest, while age, sex, and estimated total intracranial volume were included as covariates.
+
+The regression results were summarized using the estimated regression coefficient, standard error, p-value, and Benjamini–Hochberg (BH)-adjusted p-value for each brain region. The coefficient represents the estimated difference in brain volume between controls and non-controls after adjusting for age, sex, and intracranial volume. Positive coefficients indicate larger adjusted brain volumes in controls, while negative coefficients indicate larger adjusted volumes in non-controls. The standard error describes the uncertainty of the coefficient estimate. Statistical significance was determined using a BH-adjusted p-value below 0.05.
+
+```{r}
+#| label: tbl-multivariable-results
+#| tbl-cap: "Multivariable Linear Regression Results for Regional Brain Volumes"
+
+# Fit adjusted linear regression models for each brain region
+multivariable_results <- lapply(brain_cols, function(region) {
+
+  # Create regression formula
+  formula <- as.formula(
+    paste0(
+      "`", region, "` ~ isControl + age + sexisMale + ",
+      "EstimatedTotalIntraCranialVol"
+    )
+  )
+
+  # Fit linear regression model
+  model <- lm(formula, data = data_clean)
+
+  # Extract participant group coefficient
+  model_results <- summary(model)$coefficients
+
+  data.frame(
+    region = region,
+    coefficient = model_results["isControlTRUE", "Estimate"],
+    standard_error = model_results["isControlTRUE", "Std. Error"],
+    p_value = model_results["isControlTRUE", "Pr(>|t|)"]
+  )
+}) |>
+  dplyr::bind_rows() |>
+  dplyr::mutate(
+    adjusted_p = p.adjust(p_value, method = "BH"),
+    significant = if_else(adjusted_p < 0.05, "Yes", "No")
+  ) |>
+  dplyr::arrange(adjusted_p)
+
+# Display formatted results table
+knitr::kable(
+  multivariable_results,
+  col.names = c(
+    "Brain Region",
+    "Coefficient",
+    "Standard Error",
+    "P-value",
+    "BH-adjusted P-value",
+    "Significant"
+  ),
+  digits = 4,
+  row.names = FALSE
+)
+```
+
+*Note:* Coefficients represent the adjusted difference in brain volume between controls and non-controls. Positive coefficients indicate larger volumes in controls. BH-adjusted p-values account for multiple comparisons across 14 brain regions. Statistical significance was defined as an adjusted p-value below 0.05.
+
+#### Multivariable Regression Adjusting for Candidate Site Family
+
+An additional multivariable regression analysis was performed to examine whether differences in brain volumes between controls and non-controls remained after accounting for candidate site family. Separate models were fitted for each of the 14 brain regions, including participant group, age, sex, estimated total intracranial volume, and candidate site family.
+
+This analysis builds on the previous regression model by including candidate site family as an additional variable. This helps determine whether the relationship between participant group and brain volume changes after accounting for differences across candidate site families.
+
+Because these families were identified using participant ID patterns rather than confirmed scanning locations, the results were interpreted as exploratory associations rather than evidence of scanner-related effects.
+
+```{r}
+#| label: tbl-site-adjusted-regression
+#| tbl-cap: "Multivariable Regression Results Adjusted for Candidate Site Family"
+
+# Confirm candidate site family classification is available
+stopifnot("prefix_family" %in% names(data_eda))
+
+# Prepare analysis dataset
+site_adjusted_data <- data_eda |>
+  mutate(
+    group = factor(
+      group,
+      levels = c("Non-control", "Control")
+    ),
+    prefix_family = factor(prefix_family),
+    sexisMale = factor(sexisMale)
+  )
+
+# Fit a separate adjusted model for each brain region
+site_adjusted_results <- lapply(brain_cols, function(region) {
+
+  model_data <- site_adjusted_data |>
+    select(
+      all_of(region),
+      group,
+      age,
+      sexisMale,
+      EstimatedTotalIntraCranialVol,
+      prefix_family
+    ) |>
+    tidyr::drop_na()
+
+  # Compare controls with non-controls
+  model <- lm(
+    reformulate(
+      c(
+        "group",
+        "age",
+        "sexisMale",
+        "EstimatedTotalIntraCranialVol",
+        "prefix_family"
+      ),
+      response = region
+    ),
+    data = model_data
+  )
+
+  # Extract the adjusted participant group effect
+  model_results <- broom::tidy(model)
+
+  group_result <- model_results |>
+    filter(term == "groupControl")
+
+  tibble(
+    region = region,
+    coefficient = group_result$estimate,
+    standard_error = group_result$std.error,
+    p_value = group_result$p.value
+  )
+
+}) |>
+  bind_rows() |>
+  mutate(
+    adjusted_p = p.adjust(p_value, method = "BH"),
+    significant = if_else(adjusted_p < 0.05, "Yes", "No")
+  ) |>
+  arrange(adjusted_p)
+
+# Display formatted results
+knitr::kable(
+  site_adjusted_results,
+  col.names = c(
+    "Brain Region",
+    "Coefficient",
+    "Standard Error",
+    "P-value",
+    "BH-adjusted P-value",
+    "Significant"
+  ),
+  digits = 4,
+  row.names = FALSE
+)
+```
+
+*Note:* Coefficients represent the estimated difference in regional brain volume between controls and non-controls after adjusting for age, sex, intracranial volume, and candidate site family. Positive coefficients indicate larger adjusted volumes in controls, while negative coefficients indicate larger adjusted volumes in non-controls. BH-adjusted p-values account for multiple comparisons across 14 brain regions. Candidate site families are inferred from participant identifiers and do not represent verified scanning locations.
+
+#### Comparison of Statistical Models
+
+The results from the univariate analysis, multivariable regression, and candidate site-family-adjusted regression were compared to evaluate how the inclusion of additional covariates influenced the associations between participant group and regional brain volumes. The univariate analysis examined differences between controls and non-controls without adjustment, while the multivariable model adjusted for age, sex, and estimated total intracranial volume. The final model additionally included candidate site family as a covariate.
+
+Benjamini–Hochberg-adjusted p-values from the three analyses were compared across all 14 brain regions. Statistical significance was defined as an adjusted p-value below 0.05. This comparison was used to identify associations that remained significant across models and those that changed after additional adjustment.
+
+```{r}
+#| label: tbl-model-comparison
+#| tbl-cap: "Comparison of Statistical Significance Across Three Models"
+
+# Combine adjusted p-values from all three analyses
+model_comparison <- univariate_results |>
+  dplyr::select(
+    region,
+    univariate_p = adjusted_p
+  ) |>
+  dplyr::left_join(
+    multivariable_results |>
+      dplyr::select(
+        region,
+        multivariable_p = adjusted_p
+      ),
+    by = "region"
+  ) |>
+  dplyr::left_join(
+    site_adjusted_results |>
+      dplyr::select(
+        region,
+        site_adjusted_p = adjusted_p
+      ),
+    by = "region"
+  ) |>
+  dplyr::mutate(
+    univariate_sig = univariate_p < 0.05,
+    multivariable_sig = multivariable_p < 0.05,
+    site_adjusted_sig = site_adjusted_p < 0.05,
+    significant_models = (
+      univariate_sig +
+      multivariable_sig +
+      site_adjusted_sig
+    )
+  ) |>
+  dplyr::arrange(
+    dplyr::desc(significant_models),
+    site_adjusted_p
+  )
+
+# Create a formatted summary table
+comparison_table <- model_comparison |>
+  dplyr::transmute(
+    region,
+    univariate_p,
+    multivariable_p,
+    site_adjusted_p,
+    significant_models
+  )
+
+knitr::kable(
+  comparison_table,
+  col.names = c(
+    "Brain Region",
+    "Univariate BH-p",
+    "Multivariable BH-p",
+    "Site-adjusted BH-p",
+    "Significant Models"
+  ),
+  digits = 4,
+  row.names = FALSE
+)
+```
+
+*Note:* BH-p represents the Benjamini–Hochberg-adjusted p-value. The multivariable model adjusted for age, sex, and estimated total intracranial volume, while the site-adjusted model additionally included candidate site family. The number of significant models indicates how many of the three analyses identified a statistically significant difference between controls and non-controls (BH-adjusted p-value \< 0.05). Candidate site families were inferred from participant identifiers rather than verified scanning locations.
 
 ## Results {#sec-results}
 
-Initial exploratory analysis identified 612 participants and 21 variables in the dataset. Of these participants, 305 (49.8%) were classified as controls and 307 (50.2%) as non-controls. All participants were processed using FreeSurfer version 7.
+The original dataset contained 612 participants and 21 variables, including demographic characteristics, participant identifiers, FreeSurfer processing information, and structural brain measurements. Of the 612 participants, 305 (49.8%) were classified as controls and 307 (50.2%) as non-controls. All participants were processed using FreeSurfer version 7.
 
-Missing-value analysis identified 498 missing values in `penn_record_id`, potentially reflecting the withholding of participant identifiers for privacy or de-identification purposes. No missing values were identified in the brain structural measurements.
+Initial missing-value assessment identified 498 missing values in `penn_record_id`. No missing values (`NA`) were identified in the 14 regional brain volume measurements. However, further quality-control assessment identified zero-valued measurements that required additional investigation before statistical analysis.
 
-These preliminary findings indicate that the structural brain measurements are complete. Further analysis will explore variability in brain measurements and determine whether sufficient information is available to investigate site-related differences and potential harmonization approaches.
+### Data Quality and Assessment
 
-Further quality-control analysis identified five zero values in each of the 14 brain-region measurements. Although these values were not recorded as missing (`NA`), they may represent unavailable measurements or segmentation-related issues. Additional investigation is needed to determine whether the zero values occur in the same participants and whether these observations should be excluded from subsequent analyses.
+Quality-control assessment identified five participants (0.8%) with zero-valued measurements across all 14 examined brain regions. These participants also had an estimated total intracranial volume of zero, suggesting unsuccessful or incomplete FreeSurfer segmentation.
+
+Of the five excluded participants, three were non-controls and two were controls. Following their exclusion, the final analytical dataset contained 607 participants, including 303 controls and 304 non-controls.
+
+The exclusion of these observations reduced the potential influence of invalid brain measurements on subsequent exploratory and statistical analyses.
+
+### Exploratory Data Analysis Results
+
+Following data cleaning, exploratory analysis was performed on 607 participants across 14 bilateral brain regions. The cleaned dataset included 303 controls and 304 non-controls, and all participants were processed using FreeSurfer version 7 (@fig-freesurfer-groups).
+
+Histograms showed that regional brain volumes were generally unimodal and approximately bell-shaped, although some regions exhibited skewness and potential outliers (@fig-brain-distribution). Boxplots comparing controls and non-controls showed substantial overlap in regional brain volumes, with modest differences in median measurements across selected regions (@fig-group-comparison).
+
+The distribution of estimated total intracranial volume was also approximately unimodal, with considerable variability across participants (@fig-icv-distribution). These findings suggest that individual differences in brain size should be considered when evaluating regional brain volumes.
+
+Analysis of participant identifiers identified 24 distinct ID prefixes across the cleaned dataset (@fig-prefix-distribution). The distribution of controls and non-controls varied across prefixes, with several prefixes containing participants from only one group. This suggests that participant identifiers may encode cohort or diagnostic information in addition to potential acquisition-site information.
+
+Assessment of the available dataset variables did not identify an explicit acquisition-site, scanner, or institution variable. Therefore, seven candidate site families were derived from participant ID prefixes for exploratory analysis.
+
+As shown in @tbl-site-distribution, participant distribution varied across the seven candidate site families. EMO represented the largest proportion of the cleaned dataset (35.1%, n = 213), followed by MUS (29.5%, n = 179) and PEN (18.8%, n = 114). Each remaining family represented less than 10% of participants.
+
+Control and non-control composition also differed across candidate site families. HUM consisted entirely of controls (n = 37), whereas EMO, MUS, and PEN contained more non-controls than controls. These differences indicate an association between candidate site family and participant group composition.
+
+Regional brain volume distributions were compared across candidate site families (@fig-site-brain-volumes). Boxplots demonstrated variation in median volumes and measurement distributions across several brain regions, although substantial overlap was observed between families. Some regions also exhibited potential outliers.
+
+Age distributions were also examined across candidate site families (@fig-site-age). These comparisons helped evaluate whether participant characteristics could contribute to the observed variability in regional brain measurements.
+
+Overall, exploratory analysis identified variation in participant group composition and regional brain measurements across candidate site families. However, because these families were inferred from participant identifiers rather than verified acquisition metadata, the observed differences cannot be attributed specifically to technical site effects.
+
+### Statistical Analysis Results
+
+#### Univariate Analysis
+
+Univariate analysis identified statistically significant differences between controls and non-controls in six of the 14 brain regions after Benjamini–Hochberg (BH) correction (adjusted p-value \< 0.05).
+
+These regions included the left and right hippocampus, left and right thalamus, right amygdala, and left caudate. The remaining eight regions did not reach statistical significance after multiple-testing correction.
+
+These findings indicate that differences in selected regional brain volumes were present between participant groups before adjusting for demographic and anatomical covariates.
+
+#### Multivariable Linear Regression
+
+After adjusting for age, sex, and estimated total intracranial volume, eight of the 14 brain regions demonstrated statistically significant associations with participant group.
+
+In addition to the six regions identified in the univariate analysis, the right pallidum and left amygdala became statistically significant.
+
+These findings suggest that adjusting for demographic characteristics and intracranial volume influenced the estimated associations between participant group and regional brain volumes.
+
+#### Regression Adjusting for Candidate Site Family
+
+When candidate site family was included as an additional covariate, 11 of the 14 brain regions demonstrated statistically significant associations with participant group.
+
+The left putamen, right putamen, and left pallidum became statistically significant after including candidate site family. The eight regions identified in the previous multivariable model remained statistically significant.
+
+These findings indicate that including candidate site family changed the statistical results. However, because candidate site families were inferred from participant identifiers rather than verified scanning locations, these results should not be interpreted as direct evidence of scanner-related batch effects.
+
+#### Comparison Across Statistical Models
+
+As summarized in @tbl-model-comparison, the number of statistically significant brain regions increased from six in the univariate analysis to eight in the multivariable model and 11 in the candidate site-family-adjusted model.
+
+Six regions remained statistically significant across all three models: the left and right hippocampus, left and right thalamus, right amygdala, and left caudate.
+
+The right pallidum and left amygdala were significant in both adjusted regression models, while the left putamen, right putamen, and left pallidum were significant only after candidate site family was included.
+
+In contrast, the right caudate and bilateral accumbens regions did not demonstrate statistically significant associations with participant group in any of the three models.
+
+Overall, these findings demonstrate that statistical conclusions regarding regional brain volume differences varied depending on the covariates included in the analysis. Although accounting for candidate site family influenced the results, the absence of verified scanner and acquisition metadata limits conclusions about technical batch effects and the feasibility of formal data harmonization.
 
 ## Conclusion
 
