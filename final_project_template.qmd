@@ -129,6 +129,9 @@ names(pd)
 #View(pd)
 
 pd <- pd %>%
+  mutate(name_nephrologist = ifelse(name_nephrologist == 0, "other", as.character(name_nephrologist)))
+
+pd <- pd %>%
   mutate(
     dialysis_type = case_when(
       dialysis_type == 0 ~ "PD switch",
@@ -136,7 +139,8 @@ pd <- pd %>%
       TRUE ~ NA_character_
     ),
     dialysis_type = factor(dialysis_type, levels = c("PD first", "PD switch"))
-  )
+  ) %>%
+  filter(!is.na(dialysis_type))
 
 pd <- pd %>%
   mutate(
@@ -448,15 +452,17 @@ head(tibble(pd$pd_vintage))
 #Given that many categorical variables showed as numeric and viceversa, had to transform them appropriately
 
 pd_clean <- pd %>% mutate(across(c(dialysis_unit,sex,race,ethnicity,medicare_application,prior_employement,current_employement,co_morbid_conditions,nephrologist,time_nephrologist,access,dialysis_setting,dialysis_type,kidney_txp_information,name_nephrologist,type_of_training), as.factor))
+
+View(pd_clean)
 ```
 
 ```{r}
 #initially I attempted using the tidyr::drop_na() command to get a set of complete cases for a dataset (dropping all samples with missing data), however this dropped sample population in half (n=91) down to (n=46) so decided to keep original data frame with missing values for the analysis
 ```
 
-## 3.4 Statistical Methods
+## 3.3 Data Visualization
 
-**Statistical Analysis:** Baseline characteristics compared between PD-first and PD-switch populations.
+**Baseline characteristics compared between PD-first and PD-switch populations** 
 
 ```{r}
 #For descriptive statistics initially I created a "Table 1" of summary statistics for the studied population wih the tbl_summary() function of the gtsummary package, except project_id_number  nor zip_code.
@@ -473,6 +479,133 @@ pd_clean |>
     )
   )
 ```
+
+```{r}
+#To visualy confirm the data, will plot dialysis_type  vs  dialysis_setting (home vs clinic). If data is coherent, ALL PD first should have been initiated while at HOME, vs ALL PD switch would have been initiated in a dialysis clinic and later transitioned to home:
+  ggplot(data = pd_clean, aes(x = dialysis_type, fill = dialysis_setting)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Dialysis Type",
+    y = "Count",
+    title = "PD first vs PD switch by dialysis setting",
+    fill = "Diaysis setting when dialysis was initiated"
+  )
+```
+
+```{r}
+ggplot(pd_clean, aes(x = dialysis_type, y = age_years, fill = dialysis_type)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA, show.legend = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.6, show.legend = FALSE) +
+  labs(
+    title = "Patient Age by First Dialysis Modality",
+    x = "First dialysis modality",
+    y = "Age in years"
+  )
+```
+
+```{r}
+ggplot(data = pd_clean, aes(x = dialysis_type, fill = sex)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "First dialysis modality",
+    y = "Count",
+    title = "PD first vs PD switch by sex",
+    fill = "Sex"
+  )
+```
+```{r}
+ggplot(data = pd_clean, aes(x = dialysis_type, fill = race)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "First dialysis modality",
+    y = "Count",
+    title = "PD first vs PD switch by race",
+    fill = "Race"
+  )
+```
+
+```{r}
+ggplot(data = pd_clean, aes(x = dialysis_type, fill = ethnicity)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "First dialysis modality",
+    y = "Count",
+    title = "PD first vs PD switch by ethnicity",
+    fill = "Ethnicity"
+  )
+```
+
+```{r}
+ggplot(data = pd_clean, aes(x = dialysis_unit, fill = dialysis_type)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Count",
+    y = "Dialysis Unit",
+    title = "PD first vs PD switch by dialysis unit",
+    fill = "First Dialysis Modality"
+  )
+```
+```{r}
+summary(pd_clean$type_of_training)
+```
+
+```{r}
+summary(pd_clean$co_morbid_conditions)
+```
+
+```{r}
+ggplot(data = pd_clean, aes(x = dialysis_type, fill = prior_employement)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Dialysis Type",
+    y = "Count",
+    title = "PD first vs PD switch by prior employement status",
+    fill = "Prior Employment Type"
+  )
+```
+```{r}
+  ggplot(data = pd_clean, aes(x = dialysis_type, fill = current_employement)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Dialysis Type",
+    y = "Count",
+    title = "PD first vs PD switch by prior employement status",
+    fill = "Current Employment Type"
+  )
+```
+
+
+```{r}
+ggplot(pd_clean, aes(x = total_dialysis_vintage, y = age_years, color = dialysis_type)) + 
+    geom_point() + 
+    labs(title = "Dialysis Vintage vs age") +
+    labs(x = "Total Dialysis Vintage in years", y = "Age in years")
+```
+```{r}
+ggplot(pd_clean, aes(y = name_nephrologist, fill = dialysis_type)) +
+  geom_bar() +
+  labs(
+    title = "PD First vs PD Switch by Nephrologist",
+    x = "Count",
+    y = "Nephrologist",
+    fill = "Modality"
+  )
+```
+
+```{r}
+#
+```
+
+```{r}
+#
+```
+
+```{r}
+#
+```
+
+
+## 3.4 Statistical Methods
 
 **Univariate Analysis:** a) Continuous variables: Mean ± standard deviation or median (IQR), Student's t-test, b) Categorical variables: Frequencies and percentages, Chi-square test or Fisher's exact test
 
