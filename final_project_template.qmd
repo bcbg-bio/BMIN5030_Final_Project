@@ -55,6 +55,9 @@ suppressPackageStartupMessages({
   library(lubridate)
   library(broom)
   library(logistf)
+  library(forcats)
+  library(dotwhisker)
+
 
   
 })
@@ -240,35 +243,10 @@ pd <- pd %>%
 class(pd$date_chronic_dialysis_initiated)
 head(pd$date_chronic_dialysis_initiated)
 
-#Then had to  strip the time component and convert them cleanly into standard Date objects.
-
-pd <- pd %>%
-  mutate(
-    date_chronic_dialysis_initiated = as.Date(date_chronic_dialysis_initiated),
-    home_dialysis_date_training_pdc_placement = as.Date(home_dialysis_date_training_pdc_placement))
-
-#Then will Calculate vintage in years  by taking the time interval between each start date and December 31, 2025.
-pd <- pd %>%
-  mutate(
-    total_dialysis_vintage = time_length(
-      interval(date_chronic_dialysis_initiated, as.Date("2025-12-31")), 
-      unit = "years"
-    ),
-    pd_vintage = time_length(
-      interval(home_dialysis_date_training_pdc_placement, as.Date("2025-12-31")), 
-      unit = "years"
-    )
-  )
-
-#Then will use summary function to visualize snapshot of these new variables
-head(tibble(pd$total_dialysis_vintage))
-head(tibble(pd$pd_vintage))
-```
-
-```{r}
-#In order to calculate time-to-start PD  in years will use dplyr and lubridate packages 
-
-# New variable: Time from first dialysis initiation to PD start (in years)
+# New variables: 
+#pd_vintage = Time from first dialysis initiation to PD start (in years)
+#total_dialysis_vintage = time since dialysis was ever started
+#time_to_start: time since first dialysis was started (ANY) to PD initiaiton
 
 pd <- pd %>%
   mutate(
@@ -287,9 +265,16 @@ pd <- pd %>%
   )
 
 #Then will use summary function to visualize snapshot of this new variable 
+summary(pd %>% select(time_to_start_pd, total_dialysis_vintage, pd_vintage))
+
+#Then will use summary function to visualize snapshot of this new variable 
 head(tibble(pd$time_to_start_pd))
+head(tibble(pd$total_dialysis_vintage))
+
 
 ```
+
+*Note: Even with the dates in the right order (date_chronic_dialysis_initiated first, home_dialysis_date_training_pdc_placement second), I got some slightly negative numbers given Clinical workflow (Elective/Pre-emptive PD): A patient has their PD catheter placed surgically before their kidneys fail enough to officially start chronic dialysis (e.g., catheter placed in January, chronic dialysis officially initiated in March)*
 
 ```{r}
 pd <- pd %>%
@@ -535,6 +520,8 @@ table1 <- pd_clean |>
   )
 
 table1
+
+#table1 |> as_tibble() |> View()
 ```
 
 ### 3.5.2 Confirming data is coherent
@@ -943,6 +930,17 @@ summary(pd_clean$kidney_txp_information)
 ## 3.7 Additional Exploratory Data Analysis {#sec-EDA}
 
 ```{r}
+ggplot(pd_clean, aes(x = dialysis_type, y = time_to_start_pd, fill = dialysis_type)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA, show.legend = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.6, show.legend = FALSE) +
+  labs(
+    title = "time_to_start_pd by First Dialysis Modality",
+    x = "First dialysis modality",
+    y = "time_to_start_pd in years"
+  )
+```
+
+```{r}
 ggplot(pd_clean, aes(x = dialysis_type, y = pd_vintage, fill = dialysis_type)) +
   geom_boxplot(alpha = 0.7, outlier.shape = NA, show.legend = FALSE) +
   geom_jitter(width = 0.15, alpha = 0.6, show.legend = FALSE) +
@@ -978,7 +976,25 @@ ggplot(pd_clean, aes(x = pd_vintage, y = age_years, color = dialysis_type)) +
     labs(x = "PD Vintage in years", y = "Age in years")
 ```
 
-*Therefore: can NOT run linear regression models on these continuous variables since these do NOT hold a linear relationship*
+***Therefore: can NOT run linear regression models on these continuous variables since these do NOT hold a linear relationship***
+
+```{r}
+ggplot(pd_clean, aes(x = time_to_start_pd, y = age_years, color = dialysis_type)) + 
+  geom_point() + 
+  labs(title = "time_to_start_pd vs age") +
+  labs(x = "time_to_start_pd", y = "Age in years")
+```
+
+```{r}
+ggplot(pd_clean, aes(x = time_to_start_pd, y = total_dialysis_vintage, color = dialysis_type)) + 
+  geom_point() + 
+  labs(title = "time_to_start_pd vs dialysis vintage") +
+  labs(x = "time_to_start_pd", y = "dialysis vintage in years")
+```
+
+```{r}
+
+```
 
 ```{r}
 ggplot(pd_clean, aes(x = total_dialysis_vintage, y = pd_vintage, color = dialysis_type)) + 
@@ -1119,14 +1135,112 @@ summary(pd_clean$race)
 
 ***Using Black (n = 50) as reference group in a binary logistic regression model, showed that White patients have an 83.4% lower odds of starting on hemodialysis and switching to PD (and conversely, higher odds of starting PD first) compared to Black patients (OR = 0.166, 95% CI: 0.036–0.556, p = 0.008)***
 
-### 3.8.3 Multivariable Logistic regression model adusting for confounders
+### 3.8.3 Multivariable Logistic regression model adjusting for confounders
 
 \***Question: "Is this racial difference driven by race/healthcare access itself, or is it because Black patients in your cohort happened to be younger, had different comorbidities, or lacked pre-dialysis nephrology care?"**
 
+**To answer this question and adjust for confounding variables, will create a multivariable logisitic regression model by combining name_nephrologist, race, vintage/time variables, and clinical covariates into a single glm() formula**
+
 ```{r}
-#
+
+levels(pd_clean$dialysis_type)
+
+#Had several issues due to only n=56 subjects having complete data across all data columns, so had to mutate my data frame to narrow  the covariates to the most clinically essential 4–5 variables 
+
+
+pd_clean <- pd_clean %>%
+  mutate(
+    dialysis_type = factor(dialysis_type),
+    race = relevel(factor(race), ref = "Black"),
+    neph_glm = fct_collapse(factor(name_nephrologist), other = c("other", "1"))
+  )
+
+#I had to combine nephrologist 1into the others as 100% of nephrologist 1 patients were ALL PD first so would not fit the model
+
+
+mv_model <- glm(dialysis_type ~ neph_glm + race + age_years + sex, data = pd_clean,  family = binomial(logit))
+summary(mv_model)
+
 
 ```
+
+***race White vs. race Black (Reference): White patients had 82.6% lower odds of being in the target dialysis_type category compared to Black patients (OR = 0.174, 95% CI: 0.030–0.756, p = 0.0306), even after adjusting for nephrologist, age, and se***
+
+***Nephrologist (neph_glm): Once Nephrologist 1 was combined into the "other" reference group and adjusted for race, age, and sex, individual nephrologist differences were no longer statistically significant (p ranging from 0.166 to 0.735), suggesting the differences seen in the unadjusted model were largely driven by patient demographics (such as race) rather than physician-specific practice alone***
+
+***age_years & sex Female: Neither age (OR = 0.985, p = 0.370) nor female sex (OR = 0.567, p = 0.304) was significantly associated with dialysis_type***
+
+Will use parsnip to create logistic regression models based on `glm`
+
+```{r}
+mv_model <- glm(dialysis_type ~ neph_glm + race + age_years + sex, data = pd_clean,  family = binomial(logit))
+summary(mv_model)
+
+lr_cls_spec <- 
+  logistic_reg() |> 
+  set_engine("glm")
+
+#Fit the model  
+# Syntax model_fit <- model_spec <- fit(formula, data)
+lr_cls_fit <- 
+  lr_cls_spec |>
+  fit(dialysis_type ~ neph_glm + race + age_years + sex, data = pd_clean)
+
+#Analogous to summary of regression from Practicum 9
+lr_cls_fit
+
+#Now we can easily extract information
+tidy(lr_cls_fit)
+
+lr_cls_fit |> dwplot()
+tidy(lr_cls_fit) |>
+  dwplot(dot_args = list(size = 2, color = "black"),
+         whisker_args = list(color = "black"),
+         vline = geom_vline(xintercept = 0, colour = "grey50", linetype = 2)) +
+  theme_bw()
+```
+
+\*\*\*\*\*Table 2 (below) shows the multivariable logistic regression results predicting the odds of a patient being a "PD switch" (transferring from hemodialysis to peritoneal dialysis) versus "PD first" (starting directly on peritoneal dialysis), adjusted simultaneously for nephrologist, race, age, and sex (`n = 87`)*.*\*\*\*
+
+- **OR (Adjusted Odds Ratio):** Compares the odds of **"PD switch"** in each group against its reference group while holding all other variables constant.
+
+  - `OR < 1.0`: **Lower odds** of "PD switch" (meaning **higher odds** of starting "PD first").
+
+  - `OR > 1.0`: **Higher odds** of "PD switch".
+
+  - `OR = 1.0`: No difference.
+
+```{r}
+ci <- suppressMessages(confint(mv_model))
+
+table2 <- data.frame(
+  OR = round(exp(coef(mv_model)), 2),
+  CI_95 = paste0(round(exp(ci[, 1]), 2), " - ", round(exp(ci[, 2]), 2)),
+  p_value = round(summary(mv_model)$coefficients[, 4], 3)
+)[-1, ]
+
+print(table2)
+```
+
+***Interpretation: In multivariable logistic regression adjusting for treating nephrologist, age, and sex (n = 87), White race was independently associated with significantly lower odds of switching to peritoneal dialysis from another modality rather than initiating PD first compared with Black race (aOR 0.17, 95% CI 0.03–0.76, p = 0.031). Treating nephrologist, patient age, and sex were not significantly associated with PD initiation pathway***
+
+***1. Race (Reference group: Black) Main Significant Finding***
+
+- **race White** **(OR = 0.17, 95% CI: 0.03–0.76, p = 0.031)**: After adjusting for nephrologist, age, and sex, White patients had **83% lower odds** of entering PD via a switch (`1 - 0.17 = 0.83`) compared to Black patients, meaning White patients were significantly more likely to start on **"PD first"**.
+
+- race Asian (OR = 0.60 , 95% CI: 0.07–4.76, p = 0.625 ): Asian patients had 40% lower odds of "PD switch" than Black patients, but the wide confidence interval crosses `1.00` and is not statistically significant (likely due to small subgroup size).
+
+- race Other (**`OR = 0.91`**, 95% CI: 0.03–14.76 , p = 0.945 ): No statistically significant difference compared to Black patients.
+
+**2. Nephrologist (neph_glm, Reference group: "other" + Nephrologist 1)**
+
+- **neph_glm10** through **`neph_glm5`** ( ORs = 0.23 to 1.52 , all p \> 0.16 ): None of the individual nephrologists differed significantly from the reference group once race, age, and sex were accounted for. Every 95% CI crosses `1.00`, indicating that apparent differences between doctors in unadjusted analyses were explained by patient demographics rather than an independent physician effect.
+
+**3. Age (age_years)** (OR = 0.99, 95% CI: 0.95–1.02 , p = 0.370 ): Each additional year of age changed the odds of "PD switch" by only 1% (`OR = 0.99`), which is not statistically significant. Age did not influence whether patients started on PD first or switched later.
+
+**4. Sex (Reference group: Male)**
+
+- **sexFemale** (**OR = 0.57**, 95% CI: **0.18–1.64**, **p = 0.304**): Female patients had 43% lower odds of "PD switch" compared to male patients, but this difference was not statistically significant (`p = 0.304`).
 
 ## 3.9 Spacial Data
 
