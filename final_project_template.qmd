@@ -10,13 +10,13 @@ embed-resources: true
 
 ------------------------------------------------------------------------
 
-## 1. Overview {#sec-overview}
+# 1. Overview {#sec-overview}
 
 Peritoneal dialysis (PD) is associated with improved patient autonomy, quality of life, and lower healthcare utilization in selected populations. Despite these advantages, only a minority of U.S. patients with end-stage kidney disease initiate PD  (\~ 12%). Patients who start on hemodialysis and subsequently transition to PD ("PD-switch") represent a particularly important subgroup, as prior studies suggest they may experience higher risks of technique failure and mortality compared with patients who initiate dialysis directly with PD. Understanding sociodemographic factors associated with initial dialysis modality pathway may identify potentially modifiable barriers to PD uptake and inform future quality improvement interventions.
 
 Repo Link: <https://github.com/betancojmd/BMIN5030_Final_Project/tree/juan_project>
 
-## 2. Introduction {#sec-introduction}
+# 2. Introduction {#sec-introduction}
 
 Few studies have examined sociodemographic factors associated with the pathway by which patients ultimately receive peritoneal dialysis. Most prior research has focused on clinical outcomes after PD initiation rather than factors influencing whether patients begin dialysis with PD or transition from hemodialysis later.
 
@@ -24,7 +24,7 @@ This project leverages a contemporary institutional PD registry to identify pote
 
 My hypothesis is that patients initiating dialysis directly with PD differ from patients who transition from hemodialysis to PD with respect to sociodemographic characteristics, including age, race, ethnicity, employment status, mobility, and prior nephrology care.
 
-## 3. Methods {#sec-methods}
+# 3. Methods {#sec-methods}
 
 ## 3.1 Data (Information Retrieval) {#sec-data}
 
@@ -83,8 +83,6 @@ head(tibble(pd))
 
 **Categorical Nominal**
 
--First Dialysis Modality: PD first (CAPD or CCPD) vs PD switch (ICHD) (0. Hemodialysis 1.CAPD 2. CCPD 3.Other)
-
 -ZIP code
 
 -Dialysis Unit (n=3)
@@ -97,11 +95,9 @@ head(tibble(pd))
 
 -Type of home dialysis training (0. HHD 1. ICHD 2. CAPD 3. CCPD 4. Other 5.PD (not specified if CAPD or CCPD)
 
--Nephrologist (n=17)
+-Name of Nephrologist (n=17)
 
 **Ordinal**
-
--Established nephrologist (0.No 1.Yes 2.Unknown)
 
 -Time with Nephrologist (0. \<6mo 1.6-12 mo 2.\>12mo 3.not applicable)
 
@@ -109,11 +105,15 @@ head(tibble(pd))
 
 **Binary**
 
+-First Dialysis Modality: PD first (CAPD or CCPD) vs PD switch (Hemodialysis)
+
 -Sex self reported (0.Male, 1.Female)
 
 -Ethnicity (0:Non-Hispanic, 1:Hispanic)
 
 -Medicare application? (0.No 1.Yes)
+
+-Established nephrologist (0.No 1.Yes)
 
 -Transplant information provided? (0.No 1.Yes)
 
@@ -123,7 +123,8 @@ head(tibble(pd))
 #Will first summarize variable names
 names(pd)
 
-#Had to recode dialysis_type variable into PD first vs PD switch 
+#Had to code several variables into binary, for example: dialysis_type variable (several HD or PD categories) into PD first vs PD switch 
+
 #View(pd)
 
 pd <- pd %>%
@@ -231,16 +232,14 @@ pd <- pd %>%
     nephrologist = case_when(
       nephrologist == 0 ~ "No",
       nephrologist == 1 ~ "Yes",
-      nephrologist == 2 ~ "Unknown",
       TRUE ~ NA_character_
     ),
     nephrologist = factor(
       nephrologist,
       levels = c(
         "No",
-        "Yes",
-        "Unknown"
-      )
+        "Yes"
+        )
     )
   )
 
@@ -456,7 +455,7 @@ View(pd_clean)
 #initially I attempted using the tidyr::drop_na() command to get a set of complete cases for a dataset (dropping all samples with missing data), however this dropped sample population in half (n=91) down to (n=46) so decided to keep original data frame with missing values for the analysis
 ```
 
-## 3.3 Data Summary {#sec-summary}
+## 3.4 Data Summary {#sec-summary}
 
 ```{r}
 
@@ -465,13 +464,13 @@ pd_clean |> summarize(pd_vintage = mean(pd_vintage))
 pd_clean |> summarize(across(pd_vintage:total_dialysis_vintage, c( ~ mean(.x,  ), ~ sd(.x, ))))
 ```
 
-## 3.4 Data Visualization {#sec-visualization}
+## 3.5 Data Visualization {#sec-visualization}
 
-**Summary Table: Baseline characteristics compared between PD-first and PD-switch populations**
+###Table 1: Summary Table: Baseline characteristics compared between PD-first and PD-switch populations 
 
 ```{r}
 #For descriptive statistics initially I created a "Table 1" of summary statistics for the studied population wih the tbl_summary() function of the gtsummary package, except project_id_number  nor zip_code.
-pd_clean |>
+table1 <- pd_clean |>
   tbl_summary(
     by = dialysis_type,
     include = -c(
@@ -481,11 +480,27 @@ pd_clean |>
       home_dialysis_date_training_pdc_placement,
       home_dialysis_training_completed,
       name_nephrologist
-    )
-  ) |> add_p()
+   ),
+    statistic = list(
+      age_years ~ "{mean} ± {sd}",
+      all_continuous() ~ "{median} ({p25} - {p75})",
+      all_categorical() ~ "{n} ({p}%)"
+    ),
+    digits = all_continuous() ~ 2
+  ) |>
+  add_overall() |>  
+  add_p(
+    test = age_years ~ "t.test",
+    test.args = age_years ~ list(var.equal = TRUE)
+  ) |>
+  modify_footnote(
+    all_stat_cols() ~ "Mean ± SD; Median (Q1 - Q3); n (%)"
+  )
+
+table1 |> as_tibble() |> View()
 ```
 
-**Confirming data is coherent**
+###Confirming data is coherent 
 
 ```{r}
 #To visually confirm the data, will plot dialysis_type  vs  dialysis_setting (home vs clinic). If data is coherent, ALL PD first should have been initiated while at HOME, vs ALL PD switch would have been initiated in a dialysis clinic and later transitioned to home:
@@ -514,7 +529,139 @@ ggplot(data = pd_clean, aes(x = dialysis_type, fill = access)) +
   )
 ```
 
-**Data Visualization as Exploratory Data Analysis** 
+## 3.6 Statistical Methods {#sec-statistics}
+
+### 3.6.1 Univariate Analysis 
+
+####Continuous variables
+Mean ± standard deviation or median (IQR), Student's t-test
+```{r}
+#Will first check distribution of the variables visually with hist  and statistically with shapiro.test 
+
+#age_years variable is normally distributed (p = 0.1305 > 0.05), so should use Mean ± SD and Student's t-test.
+hist(pd_clean$age_years)
+shapiro.test(pd_clean$age_years)
+
+mean_age <- mean(pd_clean$age_years, na.rm = TRUE)
+sd_age   <- sd(pd_clean$age_years, na.rm = TRUE)
+
+sprintf("%.2f ± %.2f", mean_age, sd_age)
+
+t.test(age_years ~ dialysis_type, data = pd_clean, var.equal = TRUE)
+
+pd_clean %>%
+  group_by(dialysis_type) %>%
+  summarise(
+    n = sum(!is.na(age_years)),
+    mean_sd = sprintf("%.2f ± %.2f", mean(age_years, na.rm = TRUE), sd(age_years, na.rm = TRUE))
+  )
+```
+
+**Interpretation: T test showed NO statistically significant difference in age between the PD first and PD switch groups (p = 0.0997 > 0.05).  Overall Cohort Age: 59.44 ± 16.70 years (from your sprintf output). Group Comparison (dialysis_type):PD first: Mean age is 61.53 years.PD switch: Mean age is 55.27 years. Significance (p = 0.09972): Because the p-value is greater than 0.05 (and the 95% confidence interval -1.22 to 13.73 crosses 0), the ~6.26-year difference between groups is not statistically significant**
+
+####Categorical Nominal variables:
+Frequencies and percentages for overall data analysis
+
+Used Pearson's Chi-squared test if all expected cell counts >= 5 or Fisher's exact test IF any expected cell count < 5
+
+
+```{r}
+counts <- table(pd_clean$name_nephrologist)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$name_nephrologist, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+```
+
+**Interpretation: fisher.test(tab) result (p = 0.003192) revealed a statistically significant difference across which nephrologist initiated the patient on dialysis (n=19), between the PD first and PD switch groups (p = 0.003 < 0.05)**
+**Statistical Significance (p = 0.003192): Because 0.0032 is well below 0.05, the distribution of categories 1 through other differs significantly between PD first (n = 58) and PD switch (n = 29).**
+
+####Categorical: Ordinal Variables:
+
+```{r}
+counts <- table(pd_clean$time_nephrologist)
+pcts   <- prop.table(counts) * 100
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+# 3. Group Breakdown (PD first vs. PD switch)
+tab <- table(pd_clean$time_nephrologist, pd_clean$dialysis_type)
+cbind(
+  PD_first_n    = tab[, "PD first"],
+  PD_first_pct  = round(prop.table(tab, 2)[, "PD first"] * 100, 1),
+  PD_switch_n   = tab[, "PD switch"],
+  PD_switch_pct = round(prop.table(tab, 2)[, "PD switch"] * 100, 1)
+)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#used fisher test given expected counts < 5
+fisher.test(tab)
+
+```
+
+**Interpretation: fisher.test(tab) result (p = 0.5073) confirms no statistically significant difference in pre-dialysis nephrology care duration between the PD first and PD switch groups (p = 0.507 > 0.05). Of note:  31 missing values NA.**
+
+```{r}
+counts <- table(pd_clean$co_morbid_conditions)
+pcts   <- prop.table(counts) * 100
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+# 3. Group Breakdown (PD first vs. PD switch)
+tab <- table(pd_clean$co_morbid_conditions, pd_clean$dialysis_type)
+cbind(
+  PD_first_n    = tab[, "PD first"],
+  PD_first_pct  = round(prop.table(tab, 2)[, "PD first"] * 100, 1),
+  PD_switch_n   = tab[, "PD switch"],
+  PD_switch_pct = round(prop.table(tab, 2)[, "PD switch"] * 100, 1)
+)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#used fisher test given expected counts < 5
+fisher.test(tab)
+
+```
+
+**Interpretation: fisher.test(tab) result  confirms no statistically significant difference in pre-dialysis comorbid conditions between the PD first and PD switch groups**
+
+• There were no patients with documente mobility impairement in either group: Ambulates, Inability to transfer, and Institutionalized all had 0 patients (0.0%).
+• Almost the entire cohort (84 / 87, 96.6%) falls into Other non-mobility related comorbidity such as HTN, diabetes, cancer, etc, categories which were not inluded in this analysis but rather grouped as "Others" (56 in PD first, 28 in PD switch).
+• Only 3 patients total (3.4%) had documented functional impairments or barriers: Needs assistance (n = 1, 1.1%), Vision impaired (n = 1, 1.1%), and Drugs (n = 1, 1.1%).
+
+####Categorical Binary variables:
+
+```{r}
+counts <- table(pd_clean$sex)
+pcts   <- prop.table(counts) * 100
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$sex, pd_clean$dialysis_type)
+cbind(
+  PD_first_n    = tab[, "PD first"],
+  PD_first_pct  = round(prop.table(tab, 2)[, "PD first"] * 100, 1),
+  PD_switch_n   = tab[, "PD switch"],
+  PD_switch_pct = round(prop.table(tab, 2)[, "PD switch"] * 100, 1)
+)
+
+#  Checked Expected Counts and used Chisq  given expected conuts > 5 
+chisq.test(tab)$expected 
+chisq.test(tab, correct = FALSE)
+```
+
+**Interpretation: Overall, 60.9% (n = 53) of the cohort was male and 39.1% (n = 34) was female, with no statistically significant difference in sex distribution between the PD first and PD switch groups (60.3% vs. 62.1% male; p = [p-value], Pearson's chi-squared test).**
+
+###3.6.2 Data Visualization as Exploratory Data Analysis 
 
 ```{r}
 ggplot(pd_clean, aes(x = dialysis_type, y = age_years, fill = dialysis_type)) +
@@ -538,7 +685,7 @@ ggplot(pd_clean, aes(x = dialysis_type, y = pd_vintage, fill = dialysis_type)) +
   )
 ```
 
-### Relationships Among Variables
+###3.6.3. Relationships Among Variables
 
 ```{r}
 
@@ -591,13 +738,31 @@ ggplot(data = pd_clean, aes(x = dialysis_unit, fill = dialysis_type)) +
 ```
 
 ```{r}
-ggplot(data = pd_clean, aes(x = dialysis_type, fill = medicare_application)) +   
+summary(pd_clean$medicare_application)
+
+
+pd_clean %>%
+filter(!is.na(medicare_application)) %>%
+ggplot(aes(x = dialysis_type, fill = medicare_application)) +  
   geom_bar(position = "dodge") + 
   labs(
     x = "Count",
     y = "Medicare Application at time of dialysis initiation",
     title = "PD first vs PD switch by medicare application",
     fill = "Medicare Application"
+  )
+```
+```{r}
+summary(pd_clean$nephrologist)
+pd_clean %>%
+filter(!is.na(nephrologist)) %>%
+ggplot(aes(x = dialysis_type, fill = nephrologist)) +    
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Count",
+    y = "Established Nephrologist at time of dialysis initiation",
+    title = "PD first vs PD switch by Established Nephrologist",
+    fill = "Established Nephrologist"
   )
 ```
 
@@ -653,33 +818,151 @@ ggplot(pd_clean, aes(y = name_nephrologist, fill = dialysis_type)) +
   )
 ```
 
+
+
+
+
+
+```{r}
+#Note for Multivariable Regression: Because this variable has 19 categories and several categories contain only 1 patient (expected = 0.67 + 0.33 = 1), putting all 19 raw levels directly into a multivariable regression model will cause unstable estimates or convergence errors. Before running regression, will collapse rare categories (n < 5) into "Other"
+pd_clean$name_nephrologist <- fct_lump_min(factor(pd_clean$name_nephrologist), min = 5, other_level = "other")
+```
+
+```{r}
+counts <- table(pd_clean$dialysis_unit)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$dialysis_unit, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+
+#Interpretation: fisher.test(tab) result (p = 0.2586) confirms no statistically significant difference in this categorical variable between the PD first and PD switch groups (p = 0.2586 > 0.05)
+```
+
+```{r}
+counts <- table(pd_clean$race)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$race, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+```
+```{r}
+counts <- table(pd_clean$prior_employement)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$prior_employement, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+
+counts <- table(pd_clean$current_employement)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$current_employement, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+
+#Interpretation:no statistically significant difference in employment status (prior or current) between the PD first and PD switch groups 
+```
+
+
+```{r}
+counts <- table(pd_clean$access)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$access, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+```
+
+
+```{r}
+counts <- table(pd_clean$dialysis_setting)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$dialysis_setting, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+```
+
+**Interpretation:  fisher.test(tab) result (p < 2.2e-16) showed a statistically significant difference (p < 0.001),  between the PD first and PD switch groups regarding  dialysis access , first dilaysis setting and first type of training.**
+**Of note: because initial dialysis access , initial dialysis setting AND initial training defines whether a patient is "PD first" versus "PD switch," these two variables are structurally collinear with dialysis_type. Therefore, would not be able to include initial dialysis access as a predictor in a multivariable regression model since it will cause complete separation and break the model**
+	
+```{r}
+counts <- table(pd_clean$type_of_training)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$type_of_training, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+```
+
+
+###3.6.4 Multivariable Analysis 
+
+A logistic regression model will be developed to identify independent sociodemographic factors associated with PD-first versus PD-switch status. Given the modest sample size, the number of variables included in multivariable models will be limited to avoid overfitting. Results will be reported as: odds ratios (OR), 95% confidence intervals (CI), p-values
+
 ```{r}
 #
 ```
 
-```{r}
-#
-```
-
-```{r}
-#
-```
-
-## 3.5 Statistical Methods {#sec-statistics}
-
-**Univariate Analysis:** a) Continuous variables: Mean ± standard deviation or median (IQR), Student's t-test, b) Categorical variables: Frequencies and percentages, Chi-square test or Fisher's exact test
-
-```{r}
-#
-```
-
-**Multivariable Analysis:** A logistic regression model will be developed to identify independent sociodemographic factors associated with PD-first versus PD-switch status. Given the modest sample size, the number of variables included in multivariable models will be limited to avoid overfitting. Results will be reported as: odds ratios (OR), 95% confidence intervals (CI), p-values
-
-```{r}
-#
-```
-
-## 3.6 Spacial Data  {#sec-Spacial Data}
+## 3.7 Spacial Data  {#sec-Spacial Data}
 
 **Zip-Code analysis**
 Example
@@ -688,7 +971,7 @@ Example
 #
 ```
 
-## 4. Results {#sec-results}
+# 4. Results {#sec-results}
 
 Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
 
@@ -696,6 +979,6 @@ Describe your results and include relevant tables, plots, and code/comments used
 #
 ```
 
-## Conclusion {#sec-conclusion}
+# 5. Conclusion {#sec-conclusion}
 
 This the conclusion. The @sec-results can be invoked here.
