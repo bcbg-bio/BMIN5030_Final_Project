@@ -54,6 +54,8 @@ suppressPackageStartupMessages({
   library(xfun)
   library(lubridate)
   library(broom)
+  library(logistf)
+
   
 })
 census_api_key("220cb8f2da8ccc2b8c5b42f848f56780914dbfc9", install = TRUE, overwrite = TRUE)
@@ -476,7 +478,7 @@ pd <- pd %>%
 
 pd_clean <- pd %>% mutate(across(c(dialysis_unit,sex,race,ethnicity,medicare_application,prior_employement,current_employement,co_morbid_conditions,nephrologist,time_nephrologist,access,dialysis_setting,dialysis_type,kidney_txp_information,name_nephrologist,type_of_training), as.factor))
 
-View(pd_clean)
+#View(pd_clean)
 ```
 
 ```{r}
@@ -579,6 +581,8 @@ ggplot(data = pd_clean, aes(x = dialysis_type, fill = access)) +
     title = "PD first vs PD switch by Dialysis Access",
     fill = "Dialysis Access"
   )
+
+#If data is coherent, ALL PD switch should have been trained on either CAPD or CCPD , PD switch could have been traine don either modality
 
 summary(pd_clean$type_of_training)
 
@@ -1022,31 +1026,102 @@ fisher.test(tab)
 
 ***Interpretation: fisher.test(tab) result (p = 0.003192) revealed a statistically significant difference across which nephrologist initiated the patient on dialysis (n=19), between the PD first and PD switch groups (p = 0.003 \< 0.05)Statistical Significance (p = 0.003192): Because 0.0032 is well below 0.05, the distribution of categories 1 through other differs significantly between PD first (n = 58) and PD switch (n = 29).***
 
+## 3.8 Regression Models {#sec-Regression}
+
+### 3.8.1 Linear regression models: in my data, only had dependent variables or those with non-linear relationships
+
+### 3.8.2 Binary Logistic regression model for nephrologist and race
+
 ***Note for Multivariable Regression: Because this variable has 19 categories and several categories contain only 1 patient (expected = 0.67 + 0.33 = 1), putting all 19 raw levels directly into a multivariable regression model will cause unstable estimates or convergence errors. Before running regression, will collapse rare categories (n \< 5) into "Other"***
 
 ```{r}
 pd_clean$name_nephrologist <- fct_lump_min(factor(pd_clean$name_nephrologist), min = 5, other_level = "other")
 ```
 
-## 3.8 Regression Models {#sec-Regression}
-
-### 3.8.1 Linear regression models: only had dependent variables or non-linear relationships
-
-### 3.8.2 Logistic regression model for binary variables
-
 ```{r}
-#
+#Will test if First Dialysis Modality is associated with a specific nephrologist clinician in a logistic regression model
+
+#First will pick reference group to  clinician"other" (largest   group) using relevel()
+
+pd_clean$name_nephrologist <- droplevels(factor(pd_clean$name_nephrologist))
+
+pd_clean$name_nephrologist <- relevel(pd_clean$name_nephrologist, ref = "other")
+
+#Then will run glm model
+pd_model_clinician <- glm(dialysis_type ~ name_nephrologist, family = binomial(link = "logit"), data = pd_clean)
+
+#Report in the log-odds scale initially
+summary(pd_model_clinician)
+
+tidy(pd_model_clinician, conf.int = TRUE, exponentiate = TRUE)
+
+
+#however, Because Nephrologist 1 has zero PD switch patients, this breaks the logistic regression model when it tries to calculate an Odds Ratio comparing every other nephrologist against 0 which mathematically approaches infinity, so had to use penalized profile likelihood model with firth model for this:
+firth_model <- logistf(dialysis_type ~ name_nephrologist, data = pd_clean)
+summary(firth_model)
+
+firth_results <- data.frame(
+  term     = names(coef(firth_model)),
+  OR       = round(exp(coef(firth_model)), 3),
+  conf.low = round(exp(firth_model$ci.lower), 3),
+  conf.high= round(exp(firth_model$ci.upper), 3),
+  p.value  = round(firth_model$prob, 4)
+)
+
+firth_results
 
 ```
 
-### 3.8.3 Logistic regression model for binary variables
+*Interpretation:* • Statistically Significant Nephrologists (p \< 0.05): • name_nephrologist1 (OR = 0.023, 95% CI: \<0.001–0.212, p = 0.0001): Because Firth's method penalized the zero-event cell (11 PD first, 0 PD switch), it produced a finite Odds Ratio and confirmed that Nephrologist 1 had 97.7% lower odds of PD switch (p \< 0.001) compared to "other" nephrologists. • name_nephrologist16 (OR = 0.085, 95% CI: 0.008–0.447, p = 0.0024): 91.5% lower odds of PD switch (p = 0.002). • name_nephrologist2 (OR = 0.179, 95% CI: 0.029–0.820, p = 0.0260): 82.1% lower odds of PD switch (p = 0.026). • name_nephrologist10 (OR = 0.207, 95% CI: 0.033–0.981, p = 0.0471): 79.3% lower odds of PD switch (p = 0.047).
 
 ```{r}
-#
+#Will test if First Dialysis Modality is associated with Race in a logistic regression model
+
+#First will pick reference group to Black (largest racial group) using relevel()
+
+pd_clean$race <- droplevels(factor(pd_clean$race))
+
+pd_clean$race <- relevel(pd_clean$race, ref = "White")
+
+#Then will run glm model
+pd_model_white <- glm(dialysis_type ~ race, family = binomial(link = "logit"), data = pd_clean)
+
+#Report in the log-odds scale initially
+summary(pd_model_white)
+
+#Will get OR after exponentiation
+tidy(pd_model_white, conf.int = TRUE, exponentiate = TRUE)
 
 ```
 
-### 3.8.4 Multivariable regression model adusting for confounders
+***Using White (n = 26) as the reference group in a binary logistic regression model showed that Black patients have 6.02 times higher odds of being in the PD switch group compared to White patients (OR = 6.024, 95% CI: 1.798–27.736, p = 0.008)*****.**\*
+
+```{r}
+#Will test if First Dialysis Modality is associated with Race in a logistic regression model
+
+#First will change reference group to Black (largest racial group) using relevel()
+
+pd_clean$race <- droplevels(factor(pd_clean$race))
+
+pd_clean$race <- relevel(pd_clean$race, ref = "Black")
+
+#Then will run glm model
+pd_model_black <- glm(dialysis_type ~ race, family = binomial(link = "logit"), data = pd_clean)
+
+#Report in the log-odds scale initially
+summary(pd_model_black)
+
+#Will get OR after exponentiation
+tidy(pd_model_black, conf.int = TRUE, exponentiate = TRUE)
+
+summary(pd_clean$race)
+```
+
+***Using Black (n = 50) as reference group in a binary logistic regression model, showed that White patients have an 83.4% lower odds of starting on hemodialysis and switching to PD (and conversely, higher odds of starting PD first) compared to Black patients (OR = 0.166, 95% CI: 0.036–0.556, p = 0.008)***
+
+### 3.8.3 Multivariable Logistic regression model adusting for confounders
+
+\***Question: "Is this racial difference driven by race/healthcare access itself, or is it because Black patients in your cohort happened to be younger, had different comorbidities, or lacked pre-dialysis nephrology care?"**
 
 ```{r}
 #
