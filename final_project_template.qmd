@@ -77,13 +77,11 @@ head(tibble(pd))
 
 **Quantitative Continuous**
 
--Total Dialysis Vintage and PD Vintage (exact years)
+-Total Dialysis Vintage and PD Vintage (exact years as of 12/31/2025)
 
-**Quantitative** **Discrete**
+-Age (exact years as of 12/31/2025)
 
--Age (whole years)
-
-**Categorical** **Nominal**
+**Categorical Nominal**
 
 -First Dialysis Modality: PD first (CAPD or CCPD) vs PD switch (ICHD) (0. Hemodialysis 1.CAPD 2. CCPD 3.Other)
 
@@ -119,7 +117,7 @@ head(tibble(pd))
 
 -Transplant information provided? (0.No 1.Yes)
 
-## 3.3 Data cleaning
+## 3.3 Data cleaning {#sec-cleaning}
 
 ```{r}
 #Will first summarize variable names
@@ -226,6 +224,7 @@ pd <- pd %>%
     )
   )
 ```
+
 ```{r}
 pd <- pd %>%
   mutate(
@@ -326,8 +325,6 @@ pd <- pd %>%
     )
   )
 ```
-
-
 
 ```{r}
 pd <- pd %>%
@@ -459,9 +456,18 @@ View(pd_clean)
 #initially I attempted using the tidyr::drop_na() command to get a set of complete cases for a dataset (dropping all samples with missing data), however this dropped sample population in half (n=91) down to (n=46) so decided to keep original data frame with missing values for the analysis
 ```
 
-## 3.3 Data Visualization
+## 3.3 Data Summary {#sec-summary}
 
-**Baseline characteristics compared between PD-first and PD-switch populations** 
+```{r}
+
+tibble(pd_clean)
+pd_clean |> summarize(pd_vintage = mean(pd_vintage))
+pd_clean |> summarize(across(pd_vintage:total_dialysis_vintage, c( ~ mean(.x,  ), ~ sd(.x, ))))
+```
+
+## 3.4 Data Visualization {#sec-visualization}
+
+**Summary Table: Baseline characteristics compared between PD-first and PD-switch populations**
 
 ```{r}
 #For descriptive statistics initially I created a "Table 1" of summary statistics for the studied population wih the tbl_summary() function of the gtsummary package, except project_id_number  nor zip_code.
@@ -476,7 +482,7 @@ pd_clean |>
       home_dialysis_training_completed,
       name_nephrologist
     )
-  )
+  ) |> add_p()
 ```
 
 **Confirming data is coherent**
@@ -508,6 +514,8 @@ ggplot(data = pd_clean, aes(x = dialysis_type, fill = access)) +
   )
 ```
 
+**Data Visualization as Exploratory Data Analysis** 
+
 ```{r}
 ggplot(pd_clean, aes(x = dialysis_type, y = age_years, fill = dialysis_type)) +
   geom_boxplot(alpha = 0.7, outlier.shape = NA, show.legend = FALSE) +
@@ -530,7 +538,15 @@ ggplot(pd_clean, aes(x = dialysis_type, y = pd_vintage, fill = dialysis_type)) +
   )
 ```
 
+### Relationships Among Variables
+
 ```{r}
+
+pd_clean |>
+  group_by(dialysis_type) |>
+  summarize(my.count = n()) |>
+  mutate(prop = my.count/sum(my.count))
+
 ggplot(data = pd_clean, aes(x = dialysis_type, fill = sex)) +   
   geom_bar(position = "dodge") + 
   labs(
@@ -540,6 +556,7 @@ ggplot(data = pd_clean, aes(x = dialysis_type, fill = sex)) +
     fill = "Sex"
   )
 ```
+
 ```{r}
 ggplot(data = pd_clean, aes(x = dialysis_type, fill = race)) +   
   geom_bar(position = "dodge") + 
@@ -572,6 +589,7 @@ ggplot(data = pd_clean, aes(x = dialysis_unit, fill = dialysis_type)) +
     fill = "First Dialysis Modality"
   )
 ```
+
 ```{r}
 ggplot(data = pd_clean, aes(x = dialysis_type, fill = medicare_application)) +   
   geom_bar(position = "dodge") + 
@@ -605,6 +623,7 @@ ggplot(data = pd_clean, aes(x = dialysis_type, fill = prior_employement)) +
     fill = "Prior Employment Type"
   )
 ```
+
 ```{r}
   ggplot(data = pd_clean, aes(x = dialysis_type, fill = current_employement)) +   
   geom_bar(position = "dodge") + 
@@ -616,13 +635,13 @@ ggplot(data = pd_clean, aes(x = dialysis_type, fill = prior_employement)) +
   )
 ```
 
-
 ```{r}
 ggplot(pd_clean, aes(x = total_dialysis_vintage, y = age_years, color = dialysis_type)) + 
     geom_point() + 
     labs(title = "Dialysis Vintage vs age") +
     labs(x = "Total Dialysis Vintage in years", y = "Age in years")
 ```
+
 ```{r}
 ggplot(pd_clean, aes(y = name_nephrologist, fill = dialysis_type)) +
   geom_bar() +
@@ -646,8 +665,7 @@ ggplot(pd_clean, aes(y = name_nephrologist, fill = dialysis_type)) +
 #
 ```
 
-
-## 3.4 Statistical Methods
+## 3.5 Statistical Methods {#sec-statistics}
 
 **Univariate Analysis:** a) Continuous variables: Mean ± standard deviation or median (IQR), Student's t-test, b) Categorical variables: Frequencies and percentages, Chi-square test or Fisher's exact test
 
@@ -661,6 +679,15 @@ ggplot(pd_clean, aes(y = name_nephrologist, fill = dialysis_type)) +
 #
 ```
 
+## 3.6 Spacial Data  {#sec-Spacial Data}
+
+**Zip-Code analysis**
+Example
+
+```{r}
+#
+```
+
 ## 4. Results {#sec-results}
 
 Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
@@ -669,6 +696,6 @@ Describe your results and include relevant tables, plots, and code/comments used
 #
 ```
 
-## Conclusion
+## Conclusion {#sec-conclusion}
 
 This the conclusion. The @sec-results can be invoked here.
