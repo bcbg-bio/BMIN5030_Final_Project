@@ -5,11 +5,16 @@ This Quality Improvement project evaluates sociodemographic factors associated w
 Data were obtained from a de-identified registry developed for a quality improvement initiative approved by the University of Pennsylvania Institutional Review Board on March 11, 2025.
 
 # Repository Structure
-├── data/          # De-identified registry data
-├── scripts/       # Data cleaning and analysis code
-├── figures/       # Maps and visualizations
-├── report/        # Final project report
-└── README.md
+
+|- data/          # De-identified registry data
+
+|- scripts/       # Data cleaning and analysis code
+
+|- figures/       # Maps and visualizations
+
+|- report/        # Final project report
+
+|- README.md
 
 # Methods
 Retrospective cohort study (n = 87 PD patients)
