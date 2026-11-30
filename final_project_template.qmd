@@ -1,4 +1,4 @@
-q--- title: "Do sociodemographic factors influence Initial Dialysis Modality Pathway Among Peritoneal Dialysis Patients at the University of Pennsylvania?" subtitle: "BMIN5030 Final Project" author: "Juan Salcedo-Betancourt MD" format: html editor: visual number-sections: true embed-resources: true ---
+--- title: "Do sociodemographic factors influence Initial Dialysis Modality Pathway Among Peritoneal Dialysis Patients at the University of Pennsylvania?" subtitle: "BMIN5030 Final Project" author: "Juan Salcedo-Betancourt MD" format: html editor: visual number-sections: true embed-resources: true ---
 
 ------------------------------------------------------------------------
 
