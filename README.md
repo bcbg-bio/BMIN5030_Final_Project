@@ -1,19 +1,17 @@
-README
-
-#Title: Do Sociodemographic Factors Influence Initial Dialysis Modality Pathway Among Peritoneal Dialysis Patients at the University of Pennsylvania?
+# Title: Do Sociodemographic Factors Influence Initial Dialysis Modality Pathway Among Peritoneal Dialysis Patients at the University of Pennsylvania?
 
 This Quality Improvement project evaluates sociodemographic factors associated with dialysis initiation pathway among all peritoneal dialysis (PD) patients treated at the University of Pennsylvania PD clinics in 2025, comparing patients who started with PD (PD-first) versus those who transitioned to PD from hemodialysis (PD-switch).
 
 Data were obtained from a de-identified registry developed for a quality improvement initiative approved by the University of Pennsylvania Institutional Review Board on March 11, 2025.
 
-#Repository Structure
+# Repository Structure
 ├── data/          # De-identified registry data
 ├── scripts/       # Data cleaning and analysis code
 ├── figures/       # Maps and visualizations
 ├── report/        # Final project report
 └── README.md
 
-#Methods
+# Methods
 Retrospective cohort study (n = 87 PD patients)
 Data sources: EPIC and CMS-2728
 Statistical analyses:
@@ -22,18 +20,18 @@ Chi-square/Fisher's exact tests
 Logistic regression
 Geographic ZIP-code analysis
 
-#Key Findings
+# Key Findings
 58 patients (67%) were PD-first and 29 (33%) were PD-switch.
 Race was the only independent predictor of dialysis initiation pathway.
 White patients had significantly lower odds of PD-switch than Black patients (aOR 0.17, 95% CI 0.03–0.76; p = 0.031).
 Age, sex, employment status, prior nephrology care, nephrologist, and neighborhood income were not significantly associated with modality pathway.
 
-#Conclusion
+# Conclusion
 Among PD patients at the University of Pennsylvania, racial disparities were observed in dialysis initiation pathway. Black patients were more likely to transition from hemodialysis to PD, while White patients were more likely to start directly with PD, suggesting opportunities for targeted interventions to improve equitable access to PD-first care.
 
-#Author
+# Author
 Juan D. Salcedo-Betancourt, MD
 University of Pennsylvania
 
-#License
+# License
 Educational project completed for BMIN5030 Clinical Informatics.
