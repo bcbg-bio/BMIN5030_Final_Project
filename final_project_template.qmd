@@ -1340,7 +1340,7 @@ glm(dialysis_type ~ neph_glm + race + age_years + sex + I(median_income / 10000)
 
 ```{r}
 #Table 1
-print(table1)
+table1
 ```
 
 ***Table 2*** presents the multivariable logistic regression model adjusting for race, treating nephrologist, age, and sex. White race remained independently associated with lower odds of PD-switch compared with Black race (aOR 0.17, 95% CI 0.03-0.76, p = 0.031). No significant associations were observed for nephrologist, age, or sex. These findings suggest that racial differences in dialysis initiation pathway persisted even after accounting for demographic and provider-related factors.
