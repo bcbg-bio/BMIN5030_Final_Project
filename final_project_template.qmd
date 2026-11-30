@@ -1,12 +1,4 @@
----
-title: "Do sociodemographic factors influence Initial Dialysis Modality Pathway Among Peritoneal Dialysis Patients at the University of Pennsylvania?"
-subtitle: "BMIN5030 Final Project"
-author: "Juan Salcedo-Betancourt MD"
-format: html
-editor: visual
-number-sections: true
-embed-resources: true
----
+q--- title: "Do sociodemographic factors influence Initial Dialysis Modality Pathway Among Peritoneal Dialysis Patients at the University of Pennsylvania?" subtitle: "BMIN5030 Final Project" author: "Juan Salcedo-Betancourt MD" format: html editor: visual number-sections: true embed-resources: true ---
 
 ------------------------------------------------------------------------
 
@@ -42,12 +34,9 @@ suppressPackageStartupMessages({
   library(readxl)
   library(janitor)
   library(dplyr)
-  library(sf)
   library(tidyverse)
   library(tigris)
   library(leaflet)
-  library(tidycensus)
-  library(ggplot2)
   library(randomForest)
   library(tidymodels)
   library(gtsummary)
@@ -57,6 +46,10 @@ suppressPackageStartupMessages({
   library(logistf)
   library(forcats)
   library(dotwhisker)
+  library(tidycensus)
+  library(sf)
+  library(ggplot2)
+  library(stringr)
 
 
   
@@ -1137,12 +1130,11 @@ summary(pd_clean$race)
 
 ### 3.8.3 Multivariable Logistic regression model adjusting for confounders
 
-\***Question: "Is this racial difference driven by race/healthcare access itself, or is it because Black patients in your cohort happened to be younger, had different comorbidities, or lacked pre-dialysis nephrology care?"**
+***Question: "Is this racial difference driven by race/healthcare access itself, or is it because Black patients in your cohort happened to be younger, had different comorbidities, or lacked pre-dialysis nephrology care?"***
 
-**To answer this question and adjust for confounding variables, will create a multivariable logisitic regression model by combining name_nephrologist, race, vintage/time variables, and clinical covariates into a single glm() formula**
+*To answer this question and adjust for confounding variables, will create a multivariable logisitic regression model by combining name_nephrologist, race, vintage/time variables, and clinical covariates into a single glm() formula*
 
 ```{r}
-
 levels(pd_clean$dialysis_type)
 
 #Had several issues due to only n=56 subjects having complete data across all data columns, so had to mutate my data frame to narrow  the covariates to the most clinically essential 4–5 variables 
@@ -1160,8 +1152,6 @@ pd_clean <- pd_clean %>%
 
 mv_model <- glm(dialysis_type ~ neph_glm + race + age_years + sex, data = pd_clean,  family = binomial(logit))
 summary(mv_model)
-
-
 ```
 
 ***race White vs. race Black (Reference): White patients had 82.6% lower odds of being in the target dialysis_type category compared to Black patients (OR = 0.174, 95% CI: 0.030–0.756, p = 0.0306), even after adjusting for nephrologist, age, and se***
@@ -1192,23 +1182,17 @@ lr_cls_fit
 #Now we can easily extract information
 tidy(lr_cls_fit)
 
-lr_cls_fit |> dwplot()
-tidy(lr_cls_fit) |>
-  dwplot(dot_args = list(size = 2, color = "black"),
-         whisker_args = list(color = "black"),
-         vline = geom_vline(xintercept = 0, colour = "grey50", linetype = 2)) +
-  theme_bw()
 ```
 
-\*\*\*\*\*Table 2 (below) shows the multivariable logistic regression results predicting the odds of a patient being a "PD switch" (transferring from hemodialysis to peritoneal dialysis) versus "PD first" (starting directly on peritoneal dialysis), adjusted simultaneously for nephrologist, race, age, and sex (`n = 87`)*.*\*\*\*
+\*\*\*\*\*Table 2 (below) shows the multivariable logistic regression results predicting the odds of a patient being a "PD switch" (transferring from hemodialysis to peritoneal dialysis) versus "PD first" (starting directly on peritoneal dialysis), adjusted simultaneously for nephrologist, race, age, and sex (n = 87).\*\*\*\*\*
 
-- **OR (Adjusted Odds Ratio):** Compares the odds of **"PD switch"** in each group against its reference group while holding all other variables constant.
+OR (Adjusted Odds Ratio): Compares the odds of "PD switch" in each group against its reference group while holding all other variables constant.
 
-  - `OR < 1.0`: **Lower odds** of "PD switch" (meaning **higher odds** of starting "PD first").
+OR \< 1.0: Lower odds of "PD switch" (meaning higher odds of starting "PD first").
 
-  - `OR > 1.0`: **Higher odds** of "PD switch".
+OR \> 1.0: Higher odds of "PD switch".
 
-  - `OR = 1.0`: No difference.
+OR = 1.0: No difference.
 
 ```{r}
 ci <- suppressMessages(confint(mv_model))
@@ -1226,38 +1210,167 @@ print(table2)
 
 ***1. Race (Reference group: Black) Main Significant Finding***
 
-- **race White** **(OR = 0.17, 95% CI: 0.03–0.76, p = 0.031)**: After adjusting for nephrologist, age, and sex, White patients had **83% lower odds** of entering PD via a switch (`1 - 0.17 = 0.83`) compared to Black patients, meaning White patients were significantly more likely to start on **"PD first"**.
+***race White (OR = 0.17, 95% CI: 0.03–0.76, p = 0.031): After adjusting for nephrologist, age, and sex, White patients had 83% lower odds of entering PD via a switch (1 - 0.17 = 0.83) compared to Black patients, meaning White patients were significantly more likely to start on "PD first".***
 
-- race Asian (OR = 0.60 , 95% CI: 0.07–4.76, p = 0.625 ): Asian patients had 40% lower odds of "PD switch" than Black patients, but the wide confidence interval crosses `1.00` and is not statistically significant (likely due to small subgroup size).
+race Asian (OR = 0.60 , 95% CI: 0.07–4.76, p = 0.625 ): Asian patients had 40% lower odds of "PD switch" than Black patients, but the wide confidence interval crosses 1.00 and is not statistically significant (likely due to small subgroup size).
 
-- race Other (**`OR = 0.91`**, 95% CI: 0.03–14.76 , p = 0.945 ): No statistically significant difference compared to Black patients.
+race Other (OR = 0.91, 95% CI: 0.03–14.76 , p = 0.945 ): No statistically significant difference compared to Black patients.
 
-**2. Nephrologist (neph_glm, Reference group: "other" + Nephrologist 1)**
+2.  Nephrologist (neph_glm, Reference group: "other" + Nephrologist 1)
 
-- **neph_glm10** through **`neph_glm5`** ( ORs = 0.23 to 1.52 , all p \> 0.16 ): None of the individual nephrologists differed significantly from the reference group once race, age, and sex were accounted for. Every 95% CI crosses `1.00`, indicating that apparent differences between doctors in unadjusted analyses were explained by patient demographics rather than an independent physician effect.
+neph_glm10 through neph_glm5 ( ORs = 0.23 to 1.52 , all p \> 0.16 ): None of the individual nephrologists differed significantly from the reference group once race, age, and sex were accounted for. Every 95% CI crosses 1.00, indicating that apparent differences between doctors in unadjusted analyses were explained by patient demographics rather than an independent physician effect.
 
-**3. Age (age_years)** (OR = 0.99, 95% CI: 0.95–1.02 , p = 0.370 ): Each additional year of age changed the odds of "PD switch" by only 1% (`OR = 0.99`), which is not statistically significant. Age did not influence whether patients started on PD first or switched later.
+3.  Age (age_years) (OR = 0.99, 95% CI: 0.95–1.02 , p = 0.370 ): Each additional year of age changed the odds of "PD switch" by only 1% (OR = 0.99), which is not statistically significant. Age did not influence whether patients started on PD first or switched later.
 
-**4. Sex (Reference group: Male)**
+4.  Sex (Reference group: Male)
 
-- **sexFemale** (**OR = 0.57**, 95% CI: **0.18–1.64**, **p = 0.304**): Female patients had 43% lower odds of "PD switch" compared to male patients, but this difference was not statistically significant (`p = 0.304`).
+sex Female (OR = 0.57, 95% CI: 0.18–1.64, p = 0.304): Female patients had 43% lower odds of "PD switch" compared to male patients, but this difference was not statistically significant (p = 0.304).
 
 ## 3.9 Spacial Data
 
 ### 3..1. Zip-Code analysis
 
+Map A: Proportion (%) of "PD Switch" vs. "PD First" by ZIP Code
+
 ```{r}
-#
+# 1. Get Philadelphia outline and Philadelphia ZIP code (ZCTA) borders
+philly.map <- counties(state = "PA", cb = TRUE) |>
+  filter(NAME == "Philadelphia")
+
+zcta <- get_acs(geography = "zcta", variables = "B01003_001", year = 2022, geometry = TRUE) |>
+  select(zip5 = GEOID, geometry) |>
+  st_transform(st_crs(philly.map))
+
+philly.zips <- st_intersection(zcta, philly.map)
+
+# 2. Join patient data to ZCTA polygons, convert to points, and jitter
+pd.geo <- pd_clean |>
+  mutate(zip5 = str_pad(str_sub(as.character(zip_code), 1, 5), 5, pad = "0")) |>
+  inner_join(zcta, by = "zip5") |>
+  st_as_sf() |>
+  st_centroid() |>
+  st_intersection(philly.map) |>
+  st_jitter(factor = 0.015)
+
+# 3. Select two types
+pd.first <- filter(pd.geo, dialysis_type == "PD first")
+pd.switch <- filter(pd.geo, dialysis_type == "PD switch")
+
+# 4. Plot with ZCTA borders and jittered points
+ggplot() +
+  geom_sf(data = philly.zips, fill = "grey97", color = "grey75", linewidth = 0.25) +
+  geom_sf(data = philly.map, fill = NA, color = "black", linewidth = 0.5) +
+  geom_sf(data = pd.first, color = "blue", alpha = 0.6, size = 2) +
+  geom_sf(data = pd.switch, color = "red", alpha = 0.7, size = 2) +
+  labs(title = "Philadelphia: PD First (Blue) vs. PD Switch (Red)") +
+  theme_bw()
+```
+
+Neighborhood income
+
+```{r}
+zcta_inc <- tidycensus::get_acs(
+  geography = "zcta",
+  variables = "B19013_001",
+  year = 2022,
+  geometry = FALSE
+) %>%
+  select(zip5 = GEOID, median_income = estimate)
+
+pd_spatial <- pd_clean %>% 
+  select(-any_of(c("zip5", "median_income"))) %>% 
+  mutate(zip5 = str_pad(str_sub(as.character(zip_code), 1, 5), 5, pad = "0")) %>% 
+  left_join(zcta_inc, by = "zip5")
+
+glm(factor(dialysis_type) ~ neph_glm + race + age_years + sex + I(median_income / 10000), 
+    data = pd_spatial, 
+    family = binomial) %>% 
+  summary()
+```
+
+*Interpretation: Neighborhood Income (I(median_income/10000))* •*Estimate = +0.07214 (aOR = exp(0.07214) = 1.07, 95% CI: 0.91–1.28, p = 0.4022).* •*Each \$10,000 increase in ZIP-code median household income was not significantly associated with whether a patient started on "PD first" vs. "PD switch".*
+
+***Race (raceWhite vs. raceBlack Reference): After adding neighborhood income alongside nephrologist, age, and sex, raceWhite became even stronger (Estimate = -2.05262, aOR = 0.13, p = 0.0249 vs. p = 0.0306 before). White patients had 87% lower adjusted odds of entering PD via a switch compared to Black patients (1 - 0.13 = 0.87), demonstrating that the racial difference in PD initiation pathway is not driven by neighborhood-level income***
+
+Map B: Patient Volume & % PD Switch Overlaid on Neighborhood Median Income
+
+```{r}
+# 1. Get Philadelphia outline and Philadelphia ZIP code (ZCTA) borders with Median Income
+philly.map <- counties(state = "PA", cb = TRUE) |>
+  filter(NAME == "Philadelphia")
+
+zcta <- get_acs(geography = "zcta", variables = "B19013_001", year = 2022, geometry = TRUE) |>
+  select(zip5 = GEOID, median_income = estimate, geometry) |>
+  st_transform(st_crs(philly.map))
+
+philly.zips <- st_intersection(zcta, philly.map)
+
+# 2. Join patient data to ZCTA polygons, convert to points, and jitter
+pd.geo <- pd_clean |>
+  mutate(zip5 = str_pad(str_sub(as.character(zip_code), 1, 5), 5, pad = "0")) |>
+  inner_join(zcta, by = "zip5") |>
+  st_as_sf() |>
+  st_centroid() |>
+  st_intersection(philly.map) |>
+  st_jitter(factor = 0.015)
+
+# 3. Select two types
+pd.first <- filter(pd.geo, dialysis_type == "PD first")
+pd.switch <- filter(pd.geo, dialysis_type == "PD switch")
+
+# 4. Plot with ZCTA income shading and jittered points
+ggplot() +
+  geom_sf(data = philly.zips, aes(fill = median_income), color = "grey75", linewidth = 0.25) +
+  geom_sf(data = philly.map, fill = NA, color = "black", linewidth = 0.5) +
+  geom_sf(data = pd.first, color = "blue", alpha = 0.6, size = 2) +
+  geom_sf(data = pd.switch, color = "red", alpha = 0.7, size = 2) +
+  scale_fill_distiller(palette = "Greens", direction = 1, name = "Median Income ($)") +
+  labs(title = "Philadelphia: PD First (Blue) vs. PD Switch (Red) by Median Income") +
+  theme_bw()
+
+
+pd_spatial <- pd_clean %>% mutate(zip5 = str_pad(str_sub(as.character(zip_code), 1, 5), 5, pad = "0")) %>% left_join(st_drop_geometry(zcta), by = "zip5")
+
+glm(dialysis_type ~ neph_glm + race + age_years + sex + I(median_income / 10000), data = pd_spatial, family = binomial) %>% summary()
 ```
 
 # 4. Results {#sec-results}
 
-Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
+***Table 1*** summarizes baseline characteristics of 87 PD patients, including 58 (66.7%) who initiated dialysis with PD (PD-first) and 29 (33.3%) who transitioned from hemodialysis to PD (PD-switch). Age, sex, ethnicity, employment status, prior nephrology care, comorbid conditions, and dialysis vintage did not differ significantly between groups (all p \> 0.05). Race was the only sociodemographic variable associated with dialysis initiation pathway (p = 0.020); Black patients were more likely to be in the PD-switch group (75.9% vs. 48.3%), whereas White patients were more likely to be in the PD-first group (39.7% vs. 10.3%).
 
 ```{r}
-#
+#Table 1
+print(table1)
 ```
+
+***Table 2*** presents the multivariable logistic regression model adjusting for race, treating nephrologist, age, and sex. White race remained independently associated with lower odds of PD-switch compared with Black race (aOR 0.17, 95% CI 0.03-0.76, p = 0.031). No significant associations were observed for nephrologist, age, or sex. These findings suggest that racial differences in dialysis initiation pathway persisted even after accounting for demographic and provider-related factors.
+
+```{r}
+#Table 2
+
+print(table2)
+
+```
+
+***Multivariable Logistic regression model***
+
+```{r}
+lr_cls_fit |> dwplot()
+tidy(lr_cls_fit) |>
+  dwplot(dot_args = list(size = 2, color = "black"),
+         whisker_args = list(color = "black"),
+         vline = geom_vline(xintercept = 0, colour = "grey50", linetype = 2)) +
+  theme_bw()
+```
+
+Most sociodemographic variables including age, sex, ethnicity, employment status, prior nephrology care, and neighborhood income were NOT associated with whether patients started dialysis with PD or transitioned from hemodialysis to PD.
+
+Race emerged as the primary factor associated with dialysis initiation pathway. Black patients were significantly more likely to enter PD through a transition from hemodialysis, while White patients were more likely to initiate dialysis directly with PD.
+
+Apparent differences among individual nephrologists were present in unadjusted analyses, but these associations disappeared after adjustment for race, age, and sex, suggesting that patient-level demographic factors rather than physician practice patterns largely explained modality pathway differences.
 
 # 5. Conclusion {#sec-conclusion}
 
-This the conclusion. The @sec-results can be invoked here.
+Among 87 PD patients at the University of Pennsylvania, race was the only independent predictor of dialysis initiation pathway after multivariable adjustment. White patients had approximately 83% lower odds of PD-switch compared with Black patients (aOR 0.17, 95% CI 0.03-0.76; p=0.031), indicating a significant racial disparity in direct access to PD.
+
+Future quality improvement efforts should focus on identifying and addressing barriers to PD-first initiation among Black patients, including earlier CKD education, timely PD access placement, and targeted outreach before dialysis initiation.
