@@ -1,0 +1,921 @@
+---
+title: "Analyzing Factors Increasing the Risk of Return to the Operating Room for Post-tonsillectomy Hemorrhage Using a Predictive Model"
+format: html
+editor: visual
+---
+
+Author: Kavita Dedhia
+
+## **1. Overview:**
+
+Our main research question is, what patient and clinical factors increase the risk of post-tonsillectomy hemorrhage and require return to the OR? The goal of this project is to create a predictive model to answer this question and identify what factors are predictive of return to OR after tonsil bleed. The primary outcome is return to the operating room (OR) for control of post-tonsillectomy hemorrhage.
+
+## **2. Introduction:**
+
+Tonsillectomy represents the second most common pediatric ambulatory surgery in the United States, with an estimated 500,000 cases performed annually.^1,2^ Primary indications are obstructive sleep apnea/sleep-disordered breathing and recurrent tonsillitis among early school-aged children. Postoperative complications include uncontrolled postoperative pain, dehydration, infection, delayed return to normal activity, and hemorrhage. These morbidities are often interconnected, as uncontrolled pain often limits fluid intake and increases the risk of post-tonsillectomy hemorrhage (PTH), which is widely considered the most serious and potentially life-threatening complication. With bleed rates ranging between 1 to 10% of all cases, concern for hemorrhage drives a substantial portion of healthcare utilization after tonsillectomy, including patient phone calls, emergency department visits, unplanned hospital readmission, or returns to the operating room.^3-5^ Creating a predictive algorithm to identify which child is most at risk for bleeding allow better understanding of who may be at higher risk for PTH.
+
+At our institution, over 3,000 tonsillectomies are performed annually, a patient volume that makes manual data abstraction impractical. The current study utilizes an innovative platform, the Clinical Outcomes Data Archive (CODA), along with a Large Language Model (LLM), to efficiently abstract post-tonsillectomy outcome data from unstructured EHR documentation in real time. Within CODA, electronic case report forms, referred to as “cards”, were created to manage data abstraction from EHR documentation. Six cards were developed: patient identification and demographics, comorbidities, operative details, discharge medications, postoperative emergency department or urgent care visits, and returns to the operating room.
+
+A card instance was created for each distinct corresponding clinical encounter matched to each card type e.g. operative details linked to the date of operation, postoperative emergency department visit for each (if any) arrival to the emergency department. Each card instance was linked to a patient identifier, the EHR documentation from the event, and a set of variables to be collected. A data dictionary was created to establish operational definitions for each variable, the set of allowed responses for textual response types, and data types for numeric and date variables, the data source within the EHR, and rules regarding abstraction.
+
+Card instances transitioned across three queues: acquisition, abstraction, and validation. The acquisition queue involved automated extraction of clinical documentation for the corresponding event from the EHR. The CODA application queried the EHR both retrospectively (beginning January 1, 2024) and prospectively to capture documentation in real time. The prospective query was performed daily. Documentation and abstracted data containing protected health information (PHI) were stored in a vendor-managed, firewalled, access-controlled cloud environment under a Business Associate Agreement (BAA) between the vendor and our institution, with safeguards consistent with the HIPAA Security Rule.
+
+After automated note acquisition, the card advances to the abstraction queue where data collection is performed. Data were manually abstracted from the note into variables by trained reviewers. Questions were escalated to the project clinical leaders and updates to the data dictionary were made accordingly. The card was subsequently moved to the validation queue, where it was independently validated by a second reviewer to ensure accuracy; this served as a “gold standard” dataset.
+
+## **3. Methods**
+
+**3.1 loading packages for the project**
+
+```{r}
+#packages for this project
+library(readxl)
+library(dplyr)
+library(purrr)
+library(gtsummary)
+library(dendextend)
+library(readr)
+library(tidyverse)
+library(dtplyr)
+library(broom)
+library(tidymodels)
+library(randomForest)
+library(pROC)
+library(cluster)
+library(uwot)
+library(cowplot)
+library(modelsummary)
+library(vip)
+library(dotwhisker)
+library(mice)
+library(yardstick)
+```
+
+**3.1 Uploading files and joining**
+
+```{r}
+#uploading the file
+
+data_file <- "~/Desktop/BMIN5030/Final_Project-Data_11_5_26.xlsx"
+
+#identifying each sheet 
+sheet_names <- excel_sheets(data_file)
+
+or_note <- read_excel("~/Desktop/BMIN5030/Final_Project-Data_11_5_26.xlsx", sheet = "OR note")
+Dem <- read_excel("~/Desktop/BMIN5030/Final_Project-Data_11_5_26.xlsx", sheet = "Dem")
+meds <- read_excel("~/Desktop/BMIN5030/Final_Project-Data_11_5_26.xlsx", sheet = "DC meds")
+tonsil_char <- read_excel("~/Desktop/BMIN5030/Final_Project-Data_11_5_26.xlsx", sheet = "tonsil char")
+indications <- read_excel("~/Desktop/BMIN5030/Final_Project-Data_11_5_26.xlsx", sheet = "indications")
+PTH <- read_excel("~/Desktop/BMIN5030/Final_Project-Data_11_5_26.xlsx", sheet = "PTH")
+Comorbidities <- read_excel("~/Desktop/BMIN5030/Final_Project-Data_11_5_26.xlsx", sheet = "comorbidities")
+ED_visit <- read_excel("~/Desktop/BMIN5030/Final_Project-Data_11_5_26.xlsx", sheet = "ED_visit")
+ED_reason <- read_excel("~/Desktop/BMIN5030/Final_Project-Data_11_5_26.xlsx", sheet = "ED visit reason")
+adenoid_char <- read_excel("~/Desktop/BMIN5030/Final_Project-Data_11_5_26.xlsx", sheet = "adenoid char")
+
+```
+
+```{r}
+#identifying class of the mrn variable in each sheet, to ensure consistency across worksheets so this can be linked to one large worksheet
+class(or_note$mrn)
+class(Dem$mrn)
+class(meds$mrn)
+class(tonsil_char$mrn)
+class(indications$mrn)
+class(PTH$mrn)
+class(Comorbidities$mrn)
+class(ED_visit$mrn)
+class(ED_reason$mrn)
+```
+
+```{r}
+#changing mrn to character so we can use it for the join
+or_note$mrn <- as.character(or_note$mrn)
+Dem$mrn <- as.character(Dem$mrn)
+tonsil_char$mrn <- as.character(tonsil_char$mrn)
+indications$mrn <- as.character(indications$mrn)
+ED_reason$mrn <- as.character(ED_reason$mrn)
+#joining all the sheets into one large dataset using mrn as the primary key
+master <- or_note %>%
+  left_join(Dem, by = "mrn") %>%
+  left_join(meds, by = "mrn") %>%
+  left_join(tonsil_char, by = "mrn") %>%
+  left_join(indications, by = "mrn") %>%
+  left_join(PTH, by = "mrn") %>%
+  left_join(Comorbidities, by = "mrn") %>%
+  left_join(ED_visit, by = "mrn") %>%
+  left_join(ED_reason, by = "mrn")
+
+
+```
+
+**3.2 Data cleaning and renaming and creating variables**
+
+```{r}
+#Renaming variables
+Master_full <- master |>
+  rename(
+    adenoid_tool = tool_for_adenoid_removal,
+    adenoid_removal_watt_1 = watt_setting_for_adenoid_removal_1,
+    adenoid_removal_watt_2 = watt_setting_for_adenoid_removal_2,
+    adenoid_cautery_tool = tool_for_adenoid_cautery,
+    adenoid_cautery_watt_1 = watt_setting_for_adenoid_cautery_1,
+    adenoid_cautery_watt_2 = watt_setting_for_adenoid_cautery_2,
+    tonsillectomy_type = type_of_tonsillectomy_performed,
+    tonsil_tool = tool_for_tonsil_removal,
+    tonsil_removal_watt_1 = watt_setting_for_tonsil_removal_1,
+    tonsil_removal_watt_2 = watt_setting_for_tonsil_removal_2,
+    tonsil_cautery_tool = tool_for_tonsil_cautery,
+    tonsil_cautery_watt_1 = watt_setting_for_tonsil_cautery_1,
+    tonsil_cautery_watt_2 = watt_setting_for_tonsil_cautery_2,
+    return_OR = procedure_preformed_post,
+    TA_ED_visit = related_to_post_ta_concerns_comps,
+    Vomit = Vomiting_no_blood,
+    Tonsillectomy_Type = type_of_tonsillectomy_performed,
+    sex = sex_pa,
+    tonsil_stone_finding = `Tonsil stones`,
+    Other_reason_ED = Other,
+    Assitant = assistant_present_at_ta
+  )
+
+```
+
+```{r}
+#creating new variables to use in the final data model for analysis
+Master_final <- Master_full |>
+  mutate(
+    Tonsillectomy_Type = case_when(
+      grepl("Extracapsular", Tonsillectomy_Type) ~ 1,
+      grepl("Intracapsular", Tonsillectomy_Type) ~ 2,
+      TRUE ~ NA_real_
+    ),
+    Tonsillectomy_Type = factor(
+      Tonsillectomy_Type,
+      levels = c(1, 2),
+      labels = c("Extracapsular", "Intracapsular")
+    )
+  ) |>
+  mutate(
+    tonsil_removal_tool = case_when(
+      tonsil_tool %in% c(
+        "Suction Bovie",
+        "Suction Cautery and Microdebrider",
+        "Bipolar Bayonet"
+      ) ~ "Other",
+      
+      tonsil_tool %in% c(
+        "Bovie",
+        "Coblator",
+        "Microdebrider"
+      ) ~ tonsil_tool,
+      
+      TRUE ~ NA_character_
+    ),
+    
+    tonsil_removal_tool = factor(
+      tonsil_removal_tool,
+      levels = c(
+        "Bovie",
+        "Coblator",
+        "Microdebrider",
+        "Other"
+      )
+    )
+  ) |>
+  mutate(
+    tonsil_cautery_tool = case_when(
+      tonsil_cautery_tool %in% c(
+        "Suction Bovie",
+        "Bovie"
+      ) ~ "Suction_Bovie",
+      
+      tonsil_cautery_tool == "Coblator" ~ "Coblator",
+      
+      tonsil_cautery_tool == "Coblator & Suction Bovie" ~
+        "Coblator & Suction Bovie",
+      
+      tonsil_cautery_tool %in% c(
+        "Blank / missing",
+        "Microdebrider",
+        "88888888",
+        "Bipolar cautery"
+      ) ~ "Other",
+      
+      TRUE ~ NA_character_
+    ),
+    
+    tonsil_cautery_tool = factor(
+      tonsil_cautery_tool,
+      levels = c(
+        "Suction_Bovie",
+        "Coblator",
+        "Coblator & Suction Bovie",
+        "Other"
+      )
+    )
+  )|>
+  mutate(
+    ethnicity = case_when(
+      ethnicity %in% c(
+        "Choose not to disclose",
+        "Choose Not to Disclose",
+        "Refused"
+      ) ~ "Refused",
+      
+      ethnicity %in% c(
+        "Unknown",
+        "Asked But Unknown"
+      ) ~ "Missing",
+      
+      is.na(ethnicity) ~ "Missing",
+      
+      TRUE ~ ethnicity
+    ),
+    
+    ethnicity = factor(
+      ethnicity,
+      levels = c(
+        "Not Hispanic or Latino",
+        "Hispanic or Latino",
+        "Other",
+        "Refused",
+        "Missing"
+      )
+    )
+  )|>
+  mutate(
+    race = factor(
+      race,
+      levels = c(
+        "White",
+        "Black_AA",
+        "Multi_Racial",
+        "Other",
+        "Refused",
+        "Unknown"
+      )
+    )
+  ) |>
+  mutate(
+    language = factor(
+      language,
+      levels = c(
+        "English",
+        "Spanish",
+        "Other"
+      )
+    )
+  ) |>
+  mutate(
+    ahi = ifelse(ahi == 99999999, NA, ahi),
+    co2 = ifelse(co2 == 99999999, NA, co2),
+    spo2_nadir = ifelse(spo2_nadir == 99999999, NA, spo2_nadir)
+  )|>
+  mutate(across(
+    c(
+      Assitant,
+      surgeon_coded,
+      sex, 
+      asthma,
+      autism,
+      gerd,
+      obesity_hx,
+      trisomy_21,
+      developmental_delay_hx,
+      gastrostomy_tube,
+      hurler_syndrome,
+      posttransplant_lymphoproliferative_disorder,
+      overweight,
+      cardiac_repairs_condition_hx,
+      any_form_coagulopathy,
+      sickle_cell_disease_hx,
+      g6pd,
+      lung_transplant_prev,
+      bone_marrow_transplant_prev,
+      Narcotic, 
+      Celebrex,
+      Dexamethasone,
+      Tylenol,
+      Hypervascular,
+      Infected,
+      Cryptic,
+      tonsil_stone_finding,
+      Other_reason_ED,
+      OSA_combined,
+      Infection,
+      ATH_combined,
+      TA_bleed,
+      Vomit,
+      Vomiting_blood,
+      Pain,
+      Epistaxis,
+      Blood_streaked_sputum,
+      Dehydration,
+      fever,
+      ),
+    factor
+  ))|>
+  mutate(
+    NSAID = ifelse(
+      Motrin == "1" |
+        Toradol == "1",
+      1, 0
+    ))|>
+  mutate(
+    return_OR = replace_na(return_OR, "No"),
+    TA_ED_visit = replace_na(TA_ED_visit, "No")
+  ) |>
+  mutate(
+    return_OR = factor(
+      return_OR,
+      levels = c("No", "1"),
+      labels = c("No", "Yes")
+    ),
+    TA_ED_visit = factor(
+      TA_ED_visit,
+      levels = c("No", "1"),
+      labels = c("No", "Yes")
+    )
+  )|>
+  mutate(
+    Bleeding = factor(
+      replace_na(Bleeding, 0),
+      levels = c(0, 1),
+      labels = c("No", "Yes")
+    )
+  )
+```
+
+```{r}
+# creating the dataset with all the covariates and outcomes
+Master_final_analytic_data <- Master_final|>
+  select (
+    Tonsillectomy_Type,
+    Assitant,
+    surgery_age,
+    surgeon_coded,
+    tonsil_removal_tool,
+    tonsil_cautery_tool,
+    ethnicity,
+    sex,
+    race,
+    language,
+    Narcotic,
+    Celebrex,
+    Dexamethasone,
+    NSAID,
+    Tylenol,
+    Max_tonsil_size,
+    Hypervascular,
+    Infected,
+    Cryptic,
+    tonsil_stone_finding,
+    Other_reason_ED,
+    Chronic_Nasal_Congestion,
+    OSA_combined,
+    ATH_combined,
+    Infection,
+    return_OR,
+    asthma,
+    autism,
+    cardiac_repairs_condition_hx,
+    chronic_tonsillitis_hx,
+    any_form_coagulopathy,
+    cpap_bipap_dependent,
+    g6pd,
+    gerd,
+    developmental_delay_hx,
+    gastrostomy_tube,
+    hurler_syndrome,
+    posttransplant_lymphoproliferative_disorder,
+    obesity_hx,
+    overweight,
+    sickle_cell_disease_hx,
+    lung_transplant_prev,
+    kidney_transplant_prev,
+    heart_transplant_prev,
+    bone_marrow_transplant_prev,
+    trisomy_21,
+    ahi,
+    co2,
+    spo2_nadir,
+    ed_visit_days_after_surgery,
+    TA_ED_visit,
+    multiple_visits,
+    TA_bleed,
+    Epistaxis,
+    Vomit,
+    Blood_streaked_sputum,
+    Vomiting_blood,
+    Dehydration,
+    Pain,
+    fever,
+    Bleeding)
+```
+
+```{r}
+#look at count of all the potential covariates in the model
+Master_final_analytic_data|> 
+  tbl_summary(return_OR)|>
+add_p()
+```
+
+```{r}
+#adjust the variables based on the table summary to improve model stability, remove rare covarites, combine rare covariates (ex: a complex medical comorbidity variable was created to indicate if any of the rare comorbidities were present)
+Master_final_analytic_data_1 <- Master_final_analytic_data  |>
+  select(
+    -Chronic_Nasal_Congestion,
+    -tonsil_stone_finding,
+    -Infected
+  )|>
+mutate(
+    complex_medical_comorbidity =
+      ifelse(
+        trisomy_21 == 1 |
+          sickle_cell_disease_hx == 1 |
+          gastrostomy_tube == 1 |
+          any_form_coagulopathy == 1 |
+          cardiac_repairs_condition_hx != 0 |
+          g6pd == 1 |
+          cpap_bipap_dependent == 1 |
+          hurler_syndrome == 1 |
+          posttransplant_lymphoproliferative_disorder == 1 |
+          lung_transplant_prev == 1 |
+          kidney_transplant_prev == 1 |
+          heart_transplant_prev == 1 |
+          bone_marrow_transplant_prev == 1,
+        1, 0
+      )
+  )|>
+mutate (
+  obese_overweight =
+    ifelse(
+      obesity_hx == 1|
+      overweight == 1,
+      1,0
+    )
+)|>
+  mutate(
+    tonsil_cautery_tool = case_when(
+      tonsil_cautery_tool == "Coblator" ~ "Coblator",
+      TRUE ~ "Suction_Bovie"
+    ),
+    
+    tonsil_cautery_tool = factor(
+      tonsil_cautery_tool,
+      levels = c(
+        "Suction_Bovie",
+        "Coblator"
+      )
+    )
+  )|>
+  mutate(
+    tonsil_removal_tool = case_when(
+      tonsil_removal_tool == "Bovie" ~ "Bovie",
+      tonsil_removal_tool == "Coblator" ~ "Coblator",
+      tonsil_removal_tool == "Microdebrider" ~ "Microdebrider",
+      TRUE ~ NA_character_
+    ),
+    
+    tonsil_removal_tool = factor(
+      tonsil_removal_tool,
+      levels = c(
+        "Bovie",
+        "Coblator",
+        "Microdebrider"
+      )
+    )
+  )|>
+  mutate(
+    ethnicity = case_when(
+      ethnicity == "Not Hispanic or Latino" ~
+        "Not Hispanic",
+      
+      ethnicity == "Hispanic or Latino" ~
+        "Hispanic",
+      
+      ethnicity %in% c(
+        "Other",
+        "Refused",
+        "Missing"
+      ) ~ "Other_Missing_Refused",
+      
+      TRUE ~ NA_character_
+    ),
+    
+    ethnicity = factor(
+      ethnicity,
+      levels = c(
+        "Not Hispanic",
+        "Hispanic",
+        "Other_Missing_Refused"
+      )
+    )
+  )|>
+  mutate(
+    race = case_when(
+      race == "White" ~ "White",
+      
+      race == "Black_AA" ~ "Black_AA",
+      
+      race %in% c(
+        "Other",
+        "Multi_Racial"
+      ) ~ "Other_Multi_Racial",
+      
+      race %in% c(
+        "Refused",
+        "Unknown"
+      ) ~ "Missing_Refused",
+      
+      TRUE ~ NA_character_
+    ),
+    
+    race = factor(
+      race,
+      levels = c(
+        "White",
+        "Black_AA",
+        "Other_Multi_Racial",
+        "Missing_Refused"
+      )
+    )
+  )
+  
+
+```
+
+**3.2 Model creation**
+
+Creating the model for analyzing covariates that predict return to OR.  The main outcome for this model is return_OR, other outcome measures (ex: bleeding, pain, dehydration…) were not included . The following potential outcome predictors were included and listed below. We did not include tonsillectomy removal and cautery tools or surgeon as these are closely related to tonsillectomy type and may introduce collinearity.
+
+```{r}
+# Model to predict return
+model_OR <- Master_final_analytic_data_1 |>
+  select (
+    Tonsillectomy_Type,
+    Assitant,
+    surgery_age,
+    ethnicity,
+    sex,
+    race,
+    Celebrex,
+   Max_tonsil_size,
+    Hypervascular,
+    Cryptic,
+    OSA_combined,
+    Infection,
+    asthma,
+    autism,
+    complex_medical_comorbidity,
+    obese_overweight,
+    gerd,
+    developmental_delay_hx,
+   return_OR,)
+```
+
+```{r}
+model_OR|> 
+  tbl_summary(return_OR)|>
+  add_p()
+```
+
+**3.1 Splitting the Model and Creating the Recipe**
+
+The data are split the cohort into a training and testing set. Also 5 cross validation folds from the training set only was created to train the ML models.
+
+The recipe describes the steps to prepare our data prior to model fitting. First, we define our outcome measure (return_OR) and our data containing the predictor variables (model_OR). Our recipe does the following: 1. creates a new level labeled missing to capture missing data for all predictors (ex: instead of NA for missing Celebrex data, it will be labeled as Celebrex_Missing), 2. if numeric values are missing then they are replaced with the median value of the corresponding variable, 3. turns categorical variables into 0/1 dummy variables, with one category serving as the reference group, 4. removes variables with no variance, and 5. standardizes numeric variables to mean 0 and standard deviation 1 (so penalty treats all variables equally). These steps are part of the workflow and will be relearned inside each cross-validation fold to avoid leaking information from held out data. Accounting for missingness in the recipe is necessary for the LASSO, logistic and random forest models.
+
+```{r}
+
+#Splitting
+set.seed(5030)
+OR_split <- initial_split(model_OR, prop = 0.75, strata = return_OR)
+OR_train <- training(OR_split)
+OR_test <- testing(OR_split)
+
+OR_folds <- vfold_cv(OR_train, v = 5, strata = return_OR)
+
+#Recipe 
+OR_recipe <- recipe(
+  return_OR ~ .,
+  data = model_OR
+) |>
+  step_unknown(
+    all_nominal_predictors(),
+    new_level = "Missing"
+  ) |>
+  step_impute_median(
+    all_numeric_predictors()
+  ) |>
+  step_dummy(
+    all_nominal_predictors(),
+    one_hot = FALSE
+  ) |>
+  step_zv(
+    all_predictors()
+  ) |>
+  step_normalize(
+    all_numeric_predictors()
+  )
+```
+
+## 4. Results
+
+**4.1 Baseline LASSO model**
+
+The LASSO model adds a penalty to the logistic regression and shrinks coefficients toward zero, the larger the penalty the closer the coefficient is to 0. For this analysis, 20 penalty values were evaluated during tuning for the LASSO model and tested in the 5-fold cross validation. Performance at each penalty was assessed with ROC and AUC and the optimal penalty was chosen and applied across all coefficients, thus shrinking less important predictors closer to 0 and retaining more informative predictors.
+
+```{r}
+
+lasso_spec <- logistic_reg(penalty = tune(), mixture = 1) |>
+  set_engine("glmnet")
+
+lasso_wf <- workflow() |>
+  add_recipe(OR_recipe) |>
+  add_model(lasso_spec)
+
+lasso_grid <- tibble(penalty = 10^seq(-4, -0.5, length.out = 20))
+
+lasso_tune <- lasso_wf |>
+  tune_grid(OR_folds, grid = lasso_grid, metrics = metric_set(roc_auc))
+
+autoplot(lasso_tune)
+show_best(lasso_tune, metric = "roc_auc")
+select_best(lasso_tune, metric = "roc_auc")
+
+lasso_1se <- select_by_one_std_err(lasso_tune, desc(penalty), metric = "roc_auc")
+lasso_1se
+
+lasso_final_wf <- finalize_workflow(lasso_wf, lasso_1se)
+
+lasso_cv <- lasso_final_wf |>
+  fit_resamples(OR_folds, control = control_resamples(save_pred = TRUE))
+
+collect_metrics(lasso_cv)
+
+coef(
+  extract_fit_parsnip(
+    fit(finalize_workflow(lasso_wf, lasso_1se),
+        model_OR)
+  )$fit,
+  s = lasso_1se$penalty
+)
+
+```
+
+The 5-fold cross validation shows that across the 5 best penalties the LASSO model achieved an AUC of between 0.82 and 0.83, with increasing penalty the AUC minimally decreased, suggesting that the model discrimination was stable across the range of penalty values. Predictive performance appeared minimally impacted by additional shrinkage. When assessing the impact of the amount of regulation on the AUC in this model, it was identified that penalties starting between .001 and .01 AUC sharply declined and if the penalty reaches 0.1 then the model discrimination was no better than chance; this suggests that larger penalties remove important predictive information. Though the best selected penalty was 0.0001, we applied the penalty within one standard deviation of the best AUC, .00127, as it has a larger penalty with little impact on the AUC and allows for a more parsimonious model.
+
+The model achieves 99% accuracy with a low Brier class score of 0.01; however these results should be interpreted with caution as the outcome is quite rare. The AUC is 0.82 which indicates good model discrimination.
+
+Using the one-standard penalty error LASSO retained the following predictors for the model: age at surgery, maximum tonsil size, complex medical comorbidity, tonsillectomy type, sex missing category, black/AA race, other or multiracial race, Celebrex, Celebrex missing, hypervascular finding intra-operatively, asthma, asthma missing, gerd, gerd missing, developmental delay, and developmental delay missing. Several other variables were shrunk to 0 and not included in the model, suggesting those variables contributed very little to the predictive model.
+
+**4.2 Baseline Logistic Model**
+
+The logistic regression model specified with the glm engine was combined with the recipe for the logistic regression workflow. 5-fold cross validation was performed.
+
+```{r}
+
+
+lr_spec <- logistic_reg() |>
+  set_engine("glm")
+
+lr_wf <- workflow() |>
+  add_recipe(OR_recipe) |>
+  add_model(lr_spec)
+
+lr_cv <- lr_wf |>
+  fit_resamples(OR_folds, control = control_resamples(save_pred = TRUE))
+
+collect_metrics(lr_cv)
+```
+
+During cross-validation, the logistic regression model produced warnings related to model fit 0, 1 computations, which may be due to low outcome event rate within some of the folds. The logistic model also showed high accuracy of 99% and low Brier class of .01, however this should again be interpreted with caution due to low outcome rates. The AUC was 0.83 which indicates good discrimination.
+
+**4.3 Baseline Random Forrest Model**
+
+The random forest model classification was created using 500 decision trees through the random forest engine and combined with the recipe for the workflow. The model was built on a bootstrap sample of the data using a random subset of the predictors at each split. A 5-fold cross validation was performed to evaluate model performance.
+
+```{r}
+
+rf_spec <- rand_forest(trees = 500) |>
+  set_engine("randomForest") |>
+  set_mode("classification")
+
+rf_wf <- workflow() |>
+  add_recipe(OR_recipe) |>
+  add_model(rf_spec)
+
+set.seed(5030)
+rf_cv <- rf_wf |>
+  fit_resamples(OR_folds, control = control_resamples(save_pred = TRUE))
+
+collect_metrics(rf_cv)
+```
+
+Similarly the random forest cross validation showed high accuracy (99%) and low Brier class score (0.01), though this should be interpreted with caution due to the low outcome rate within the cohort. The AUC was lower for the random forest compared to prior models 0.74, indicating fair model discrimination.
+
+**4.4 Baseline Gradient Boosted Trees**
+
+The gradient boosted tree classification model was created with 200 decision trees, with a maximum depth of 3 and learn rate of 0.05 using the xgboost engine. A new recipe was created for the workflow that did not include imputation for missing numbers or a new missing level, as these could decrease model performance, as this model is able to handle missingness. Furthermore, unlike random forest, gradient boosting builds trees one at a time and corrects the mistakes of the prior trees. A 5-fold cross validation was performed to evaluate model performance.
+
+```{r}
+
+#Recipe 
+OR_recipe_GB <- recipe(
+  return_OR ~ .,
+  data = model_OR
+) |>
+  step_dummy(
+    all_nominal_predictors(),
+    one_hot = FALSE
+  ) |>
+  step_zv(
+    all_predictors()
+  ) |>
+  step_normalize(
+    all_numeric_predictors()
+  )
+# cross validation model GB
+xgb_spec <- boost_tree(trees = 200, tree_depth = 3, learn_rate = 0.05) |>
+  set_engine("xgboost") |>
+  set_mode("classification")
+
+xgb_wf <- workflow() |>
+  add_recipe(OR_recipe) |>
+  add_model(xgb_spec)
+
+set.seed(5030)
+xgb_cv <- xgb_wf |>
+  fit_resamples(OR_folds, control = control_resamples(save_pred = TRUE))
+
+collect_metrics(xgb_cv)
+```
+
+Similarly the gradient boosted trees cross validation showed high accuracy (99%) and low brier class (0.01), though this should be interpreted with caution due to the low outcome rate within the cohort. The AUC was similar to the LASSO and logistic models (0.83), indicating good model discrimination.
+
+**4.5 Model comparison**
+
+To compare models, we plotted the ROC_AUC curves of all the models and created a table with the metrics from each model (Accuracy, AUC and Brier)
+
+```{r}
+
+cv_results <- list(logistic = lr_cv, lasso = lasso_cv,
+                   random_forest = rf_cv, boosting = xgb_cv)
+
+cv_metrics <- map(cv_results, collect_metrics) |>
+  bind_rows(.id = "model")
+
+cv_metrics |>
+  select(model, .metric, mean, std_err) |>
+  pivot_wider(names_from = .metric, values_from = c(mean, std_err))
+
+cv_preds <- map(cv_results, collect_predictions) |>
+  bind_rows(.id = "model")
+
+cv_preds |>
+  group_by(model) |>
+  roc_curve(return_OR, .pred_Yes, event_level = "second") |>
+  autoplot()
+```
+
+When comparing all the models they have similar mean accuracy and Brier class, however they differ slightly with the AUC. The Logistic model has the highest AUC followed by boosting, lasso, and finally random_forest.
+
+**4.6 Final evaluation on test set: LASSO**
+
+The LASSO Model was chosen as the final model as it had similar model discrimination based on AUC compared to logistic and grandient boosting and was more parsimonious. The LASSO model shrunk less informative predictors to 0 and excluded them from the model, creating a simpler more interpretable model.
+
+```{r}
+
+#final eval on test set:
+
+final_fit <- last_fit(lasso_final_wf, OR_split)
+
+collect_metrics(final_fit)
+
+collect_predictions(final_fit) |>
+  roc_curve(return_OR, .pred_Yes, event_level = "second") |>
+  autoplot()
+```
+
+The final evaluation of the LASSO model in the test set continued to show high accuracy and low Brier class, again this should be interpreted with caution due to the low outcome rates. The AUC however has increased to 0.85 still showing good model discrimination.
+
+**4.7 Final LASSO model**
+
+```{r}
+final_model <- extract_fit_parsnip(final_fit)
+
+tidy(final_model) |>
+  arrange(desc(abs(estimate))) |> 
+  mutate(OR = exp(estimate))
+
+vip(final_model, lambda = lasso_1se$penalty)
+```
+
+Missing Celebrex data, intracapsular tonsillectomy, Celebrex, and age at surgery were the top predictors for return to OR in this cohort. Celebrex_Missing and older age were associated with an increased predicted odds for return to OR, while Intracapsular T&A and Celebrex were associated with a lower predicted odds of return to OR. Additional variables retained in the model include: maximum tonsil size, asthma missing, sex missing, GERD, Hispanic ethnicity, multirace/other race, complex medical comorbidity, hypervacsular intraoperative finding, missing race, missing gerd, sex, missing autism and missing developmental delay. Though these variables add to the overall model performance, they had lower importance compared to the top predictors.
+
+## **5. Sensitivity Analysis: Multiple Imputations**
+
+```{r}
+## 1. SPLIT FIRST, on the incomplete data (give each person an id)
+dat <- model_OR |> mutate(id = row_number())
+set.seed(2026)
+sp    <- initial_split(dat, prop = 0.75, strata = return_OR)
+train <- training(sp)
+test  <- testing(sp)
+
+## 2. IMPUTE AFTER SPLITTING
+m <- 20
+
+# 2a. Training data: outcome IS in the imputation model
+imp_train <- mice(select(train, -id), m = m, printFlag = FALSE)
+train_imps <- map(1:m, \(i) as_tibble(complete(imp_train, i)))
+
+# 2b. Test predictors: outcome is NOT used (as at deployment).
+#     Impute together with the training predictors for stable imputation models,
+#     then keep only the test rows (they come after the training rows).
+x_all <- bind_rows(select(train, -id, -return_OR),
+                   select(test,  -id, -return_OR))
+imp_x <- mice(x_all, m = m, printFlag = FALSE)
+test_imps <- map(1:m, \(i)
+                 as_tibble(complete(imp_x, i)) |>
+                   slice((nrow(train) + 1):n()) |>
+                   mutate(return_OR = test$return_OR, id = test$id))   # reattach outcome and id AFTER imputing
+
+## 3. ONE MODEL PER IMPUTATION This function includes creating 5-fold cross validation, LASSO workflow and penalties, and final model fit
+model_training_and_eval <- function(train_i, test_i) {
+  
+  set.seed(1)                                            
+  OR_folds_i <- vfold_cv(train_i, v = 5, strata = return_OR)
+  
+  OR_recipe_i <- recipe(return_OR ~ ., data = train_i) |>
+    step_dummy(all_nominal_predictors(), one_hot = FALSE) |>
+    step_zv(all_predictors()) |>
+    step_normalize(all_numeric_predictors())
+  
+  lasso_spec_i <- logistic_reg(penalty = tune(), mixture = 1) |>
+    set_engine("glmnet")
+  
+  lasso_wf_i <- workflow() |>
+    add_recipe(OR_recipe_i) |>
+    add_model(lasso_spec_i)
+  
+  lasso_grid_i <- tibble(penalty = 10^seq(-4, -0.5, length.out = 20))
+  
+  lasso_tune_i <- lasso_wf_i |>
+    tune_grid(OR_folds_i, grid = lasso_grid_i, metrics = metric_set(roc_auc))
+  
+  
+  lasso_1se_i <- select_by_one_std_err(lasso_tune_i, desc(penalty), metric = "roc_auc")
+  lasso_1se_i
+  
+  lasso_final_wf_i <- finalize_workflow(lasso_wf_i, lasso_1se_i)
+  
+  lasso_cv_i <- lasso_final_wf_i |>
+    fit_resamples(OR_folds_i, control = control_resamples(save_pred = TRUE))
+  
+  collect_metrics(lasso_cv_i)
+  
+  coef(
+    extract_fit_parsnip(
+      fit(finalize_workflow(lasso_wf_i, lasso_1se_i),
+          train_i)
+    )$fit,
+    s = lasso_1se_i$penalty
+  )
+  
+  final_fit_i <- fit(finalize_workflow(lasso_wf_i, lasso_1se_i), train_i)
+  
+  list(
+    preds = bind_cols(
+      select(test_i, id, return_OR),
+      predict(final_fit_i, select(test_i, -id), type = "prob")),
+    coefs = tidy(extract_fit_parsnip(final_fit_i))
+  )
+}
+
+res <- map2(train_imps, test_imps, model_training_and_eval)   # imputation i paired with i
+
+## 4. POOL data metrics
+pooled_preds <- map(res, "preds") |> list_rbind() |>
+  summarise(.pred_Yes = mean(.pred_Yes), .by = c(id, return_OR))   # average prob per person
+
+roc_auc(pooled_preds, return_OR, .pred_Yes, event_level = "second")
+
+map(res, "coefs") |> list_rbind() |>
+  filter(term != "(Intercept)") |>
+  summarise(selected_freq = sum(estimate != 0) / m, .by = term) |>
+  arrange(desc(selected_freq))                                  # how often each feature is selected
+```
+
+Given that missing Celebrex was the most important predictor a sensitivity analysis was performed with 20 multiple imputations. Celebrex, tonsillectomy type, and age at time of surgery were retained in 100% of the models, while race_refused_missing and GERD were retained in 10 and 5% of the models respectively. All other predictors were not retained. Model discrimination dropped to fair with an AUC of 0.71 after imputation compared to an AUC of 0.85 in the primary model.
+
+## **6. Conclusion**
+
+Our study identified that missing Celebrex data, Celebrex, tonsillectomy type and age at time of surgery as the most important predictors of return to OR for management of post-tonsillectomy bleed. While being prescribed Celebrex and undergoing and intracapsular tonsillectomy were associated with decreased predicted odds of return to OR, older age and missing Celebrex data were associated with increased the predicted odds. In fact missing Celebrex data was identified as the strongest factor in predicting odds of return to OR suggesting that the missingness contained predictive information. To account for this issue a sensitivity analysis with 20 multiple imputations was performed. The multiple imputation analysis demonstrated that Celebrex, tonsillectomy type and age at time of surgery continued to be robust predictors of the return to OR outcome, and were retained in 100% of the imputation models. Although overall model discrimination decreased with the imputations compared to the primary analysis AUC of 0.71 and 0.85 respectively, these top predictors were stable across all models. Based on these data, we will re-evaluate the large language model used to extract the clinical data to better capture discharge medications. Furthermore, we will also evaluate importance of predictors when evaluating all children that return to the hospital for bleeding regardless of OR requirement, to account for practice pattern variation.
+
+## **7. References**
+
+1.  Cullen KA, Hall MJ, Golosinskiy A. Ambulatory surgery in the United States, 2006. Natl Health Stat Report. Jan 28 2009;(11):1-25.
+2.  Johnson RF, Zhang J, Chorney SR, Kou YF, Lenes-Voit F, Ulualp S, Liu C, Mitchell RB. Estimations of Inpatient and Ambulatory Pediatric Tonsillectomy in the United States: A Cross-sectional Analysis. Otolaryngol Head Neck Surg. 2023 Aug;169(2):258-266. doi: 10.1002/ohn.268.
+3.  Harounian JA, Schaefer E, Schubart J, Carr MM. Pediatric Posttonsillectomy Hemorrhage: Demographic and Geographic Variation in Health Care Costs in the United States. Otolaryngol Head Neck Surg. Aug 2016;155(2):289-94. doi:10.1177/0194599816641627
+4.  Randall DA, Hoffer ME. Complications of tonsillectomy and adenoidectomy. Otolaryngol Head Neck Surg. Jan 1998;118(1):61-8. doi:10.1016/S0194-5998(98)70376-6
+5.  Sarny S, Ossimitz G, Habermann W, Stammberger H. Hemorrhage following tonsil surgery: a multicenter prospective study. Laryngoscope. Dec 2011;121(12):2553-60. doi:10.1002/lary.22347
