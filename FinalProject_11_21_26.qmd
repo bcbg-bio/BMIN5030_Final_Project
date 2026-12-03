@@ -1,6 +1,8 @@
 ---
 title: "Analyzing Factors Increasing the Risk of Return to the Operating Room for Post-tonsillectomy Hemorrhage Using a Predictive Model"
-format: html
+format:
+  html:
+    embed-resources: true
 editor: visual
 ---
 
