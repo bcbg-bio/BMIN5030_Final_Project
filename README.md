@@ -6,15 +6,11 @@ Data were obtained from a de-identified registry developed for a quality improve
 
 # Repository Structure
 
-|- data/          # De-identified registry data
+├──   README.md                    # Project overview and documentation
 
-|- scripts/       # Data cleaning and analysis code
+├──    final_project_template.qmd   # Quarto file containing data processing, analysis, and visualization code
 
-|- figures/       # Maps and visualizations
-
-|- report/        # Final project report
-
-|- README.md
+└── figures/                     # Maps and visualizations generated from the analysis
 
 # Methods
 Retrospective cohort study (n = 87 PD patients)
@@ -33,6 +29,10 @@ Age, sex, employment status, prior nephrology care, nephrologist, and neighborho
 
 # Conclusion
 Among PD patients at the University of Pennsylvania, racial disparities were observed in dialysis initiation pathway. Black patients were more likely to transition from hemodialysis to PD, while White patients were more likely to start directly with PD, suggesting opportunities for targeted interventions to improve equitable access to PD-first care.
+
+# Data Availability
+
+The dataset used for this quality improvement project contains protected health information and is not publicly available. No patient-level data are included in this repository. The repository contains only the analytical code, project documentation, and derived figures necessary to reproduce the workflow within an appropriately governed environment.
 
 # Author
 Juan D. Salcedo-Betancourt, MD
