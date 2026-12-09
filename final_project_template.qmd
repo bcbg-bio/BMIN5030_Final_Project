@@ -1,35 +1,1376 @@
----
-title: "Your Title"
-subtitle: "BMIN5030 Final Project"
-author: "FirstName LastName"
-format: html
-editor: visual
-number-sections: true
-embed-resources: true
----
+--- title: "Do sociodemographic factors influence Initial Dialysis Modality Pathway Among Peritoneal Dialysis Patients at the University of Pennsylvania?" subtitle: "BMIN5030 Final Project" author: "Juan Salcedo-Betancourt MD" format: html editor: visual number-sections: true embed-resources: true ---
 
 ------------------------------------------------------------------------
 
-Use this template to complete your project throughout the course. Your Final Project presentation will be based on the contents of this document. Replace the title/name above and text below with your own, but keep the headers. Feel free to change the theme and other display settings, although this is not required.
+# 1. Overview {#sec-overview}
 
-## Overview {#sec-overview}
+Peritoneal dialysis (PD) is associated with improved patient autonomy, quality of life, and lower healthcare utilization in selected populations. Despite these advantages, only a minority of U.S. patients with end-stage kidney disease initiate PD  (\~ 12%). Patients who start on hemodialysis and subsequently transition to PD ("PD-switch") represent a particularly important subgroup, as prior studies suggest they may experience higher risks of technique failure and mortality compared with patients who initiate dialysis directly with PD. Understanding sociodemographic factors associated with initial dialysis modality pathway may identify potentially modifiable barriers to PD uptake and inform future quality improvement interventions.
 
-Give a brief a description of your project and its goal(s), what data you are using to complete it, and what two faculty/staff in different fields you have spoken to about your project with a brief summary of what you learned from each person. Include a link to your final project GitHub repository.
+Repo Link: <https://github.com/betancojmd/BMIN5030_Final_Project/tree/juan_project>
 
-## Introduction {#sec-introduction}
+# 2. Introduction {#sec-introduction}
 
-Describe the problem addressed, its significance, and some background to motivate the problem. This should extend what is in the @sec-overview.
+Few studies have examined sociodemographic factors associated with the pathway by which patients ultimately receive peritoneal dialysis. Most prior research has focused on clinical outcomes after PD initiation rather than factors influencing whether patients begin dialysis with PD or transition from hemodialysis later.
 
-Explain why your problem is interdisciplinary, what fields can contribute to its understanding, and incorporate background related to what you learned from meeting with faculty/staff.
+This project leverages a contemporary institutional PD registry to identify potentially modifiable disparities in access to PD. Findings may inform practical and scalable interventions, such as enhanced predialysis education, earlier nephrology referral, and targeted outreach to underserved populations.
 
-## Methods {#sec-methods}
+My hypothesis is that patients initiating dialysis directly with PD differ from patients who transition from hemodialysis to PD with respect to sociodemographic characteristics, including age, race, ethnicity, employment status, mobility, and prior nephrology care.
 
-Describe the data used and general methodological approach used to address the problem described in the @sec-introduction. Subsequently, incorporate full R code necessary to retrieve and clean data, and perform analysis. Be sure to include a description of code so that others (including your future self) can understand what you are doing and why.
+# 3. Methods {#sec-methods}
 
-## Results {#sec-results}
+## 3.1 Data (Information Retrieval) {#sec-data}
 
-Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
+**Data source:** Electronic Health Records (EPIC) and [CMS-2728 Form](https://www.cms.gov/medicare/cms-forms/cms-forms/cms-forms-items/cms008867) (End Stage Renal Disease Medical Evidence Report) which provides a snapshot of individuals with ESRD AT THE TIME OF DIALYSIS INITIATION. Data were obtained from a de-identified registry developed for a quality improvement initiative approved by the University of Pennsylvania Institutional Review Board on March 11, 2025.
 
-## Conclusion
+**Subjects/Cohort:** All adult patients receiving peritoneal dialysis within the University of Pennsylvania renal practice between January 1, 2025 and December 31, 2025 (N = 91).
 
-This the conclusion. The @sec-results can be invoked here.
+**Study design:** Retrospective observational cohort study and quality improvement project based on electronic health record review.
+
+**Primary Outcome:** Dialysis initiation pathway: PD-first (direct initiation with peritoneal dialysis) vs PD-switch (transition from in-center hemodialysis to peritoneal dialysis).
+
+```{r}
+#Will all relevant R packages:
+suppressPackageStartupMessages({
+  library(readxl)
+  library(janitor)
+  library(dplyr)
+  library(tidyverse)
+  library(tigris)
+  library(leaflet)
+  library(randomForest)
+  library(tidymodels)
+  library(gtsummary)
+  library(xfun)
+  library(lubridate)
+  library(broom)
+  library(logistf)
+  library(forcats)
+  library(dotwhisker)
+  library(tidycensus)
+  library(sf)
+  library(ggplot2)
+  library(stringr)
+
+
+  
+})
+census_api_key("220cb8f2da8ccc2b8c5b42f848f56780914dbfc9", install = TRUE, overwrite = TRUE)
+```
+
+```{r}
+#Will import and clean data from excel raw file with read_excel function, including function arguments na (to identify missing data), and remove_empty (to drop blank columns/rows)
+
+pd <- read_excel(
+  path = "C:/Users/nataj/Downloads/Final Project Raw data deidentified.xlsx",
+  sheet = 1,
+  na = c("", "NA", "N/A", "NULL", "."),
+  skip = 0
+) %>%
+  clean_names() %>%
+  remove_empty(c("rows", "cols"))
+
+#Will create a sample tibble of data frame and summarize to confirm it  worked:
+head(tibble(pd))
+```
+
+## 3.2 Variables and Data Dictionary {#sec-variables}
+
+**Quantitative Continuous**
+
+-Age (exact years as of 12/31/2025)
+
+-Total Dialysis Vintage and PD Vintage (exact years as of 12/31/2025)
+
+-Time to start PD from first dialysis initiation (exact years)
+
+**Categorical Nominal**
+
+-ZIP code
+
+-Dialysis Unit (n=3)
+
+-Race (0:American Indian or Alaska Native, 1: Asian, 2:Black or African American, 3:Middle Eastern or North African, 4:Native Hawaiian or Pacific Islander, 5: White, 6:Multiracial, 7:Other/unknown)
+
+-Prior or Current employment at dialysis initiation (0.unemployed 1.Full Time 2.Part Time 3.Homemaker 4.Retired due to age/preference 5.Retired (Disability) 6.Medical Leave 7.Student)
+
+-Dialysis access (0.AVF 1.AVG 2.Catheter 3.Other 4. PDC) -Dialysis setting (0. Home 1.Dialysis facility 3.SNF/LTAC)
+
+-Type of home dialysis training (0. HHD 1. ICHD 2. CAPD 3. CCPD 4. Other
+
+-Name of Nephrologist (n=17)
+
+**Ordinal**
+
+-Time with Nephrologist (0. \<6mo 1.6-12 mo 2.\>12mo 3.not applicable)
+
+-Co-morbid conditions (0.inability to ambulate 1. inability to transfer 2.needs assistance with daily activities 3. institutionalized 4.vision impairment 5. drug dependence 6.none of the above)
+
+**Binary**
+
+-First Dialysis Modality: PD first (CAPD or CCPD) vs PD switch (Hemodialysis)
+
+-Sex self reported (0.Male, 1.Female)
+
+-Ethnicity (0:Non-Hispanic, 1:Hispanic)
+
+-Medicare application? (0.No 1.Yes)
+
+-Established nephrologist (0.No 1.Yes)
+
+-Transplant information provided? (0.No 1.Yes)
+
+## 3.3 Data cleaning {#sec-cleaning}
+
+```{r}
+#Will first summarize variable names
+names(pd)
+
+#Had to code several variables into binary, for example: dialysis_type variable (several HD or PD categories) into PD first vs PD switch 
+
+#View(pd)
+
+pd <- pd %>%
+  mutate(name_nephrologist = ifelse(name_nephrologist == 0, "other", as.character(name_nephrologist)))
+
+pd <- pd %>%
+  mutate(
+    dialysis_type = case_when(
+      dialysis_type == 0 ~ "PD switch",
+      dialysis_type %in% c(1, 2) ~ "PD first",
+      TRUE ~ NA_character_
+    ),
+    dialysis_type = factor(dialysis_type, levels = c("PD first", "PD switch"))
+  ) %>%
+  filter(!is.na(dialysis_type))
+
+pd <- pd %>%
+  mutate(
+     sex = case_when(
+      sex == 0 ~ "Male",
+      sex %in% c(1) ~ "Female",
+      TRUE ~ NA_character_
+    ),
+    sex = factor(sex, levels = c("Male", "Female"))
+  )
+
+pd <- pd %>%
+  mutate(
+    medicare_application = case_when(
+      medicare_application == 0 ~ "No",
+      medicare_application == 1 ~ "Yes"
+    ),
+    medicare_application = factor(medicare_application, levels = c("No", "Yes"))
+  )
+
+pd <- pd %>%
+  mutate(
+    ethnicity = case_when(
+      ethnicity == 0 ~ "Non-Hispanic",
+      ethnicity == 1 ~ "Hispanic",
+      TRUE ~ NA_character_
+    ),
+    ethnicity = factor(
+      ethnicity,
+      levels = c("Hispanic", "Non-Hispanic")
+    )
+  )
+
+pd <- pd %>%
+  mutate(
+    race = case_when(
+      race == 0 ~ "American Indian",
+      race == 1 ~ "Asian",
+      race == 2 ~ "Black",
+      race == 3 ~ "Middle Eastern",
+      race == 4 ~ "Native Hawaiian",
+      race == 5 ~ "White",
+      race == 6 ~ "Multiracial",
+      race == 7 ~ "Other",
+      TRUE ~ NA_character_
+    ),
+    race = factor(
+      race,
+      levels = c(
+        "American Indian",  
+        "Asian",
+        "Black",
+        "Middle Eastern",
+        "Native Hawaiian",
+        "White",
+        "Multiracial",
+        "Other"
+      )
+    )
+  )
+
+pd <- pd %>%
+  mutate(
+    access = case_when(
+      access == 0 ~ "AVF",
+      access == 1 ~ "AVG",
+      access == 2 ~ "Catheter",
+      access == 3 ~ "Other",
+      access == 4 ~ "PDC",
+      access == 5 ~ "Unknown",
+      TRUE ~ NA_character_
+    ),
+    access = factor(
+      access,
+      levels = c(
+        "AVF",
+        "AVG",
+        "Catheter",
+        "Other",
+        "PDC",
+        "Unknown"
+      )
+    )
+  )
+```
+
+```{r}
+#In order to calculate total dialysis vintage and peritoneal dialysis vintage in years will use dplyr and lubridate packages 
+
+#First will confirm that the dialysis initiation dates were not date objects but  POSIXct 
+
+class(pd$date_chronic_dialysis_initiated)
+head(pd$date_chronic_dialysis_initiated)
+
+# New variables: 
+#pd_vintage = Time from first dialysis initiation to PD start (in years)
+#total_dialysis_vintage = time since dialysis was ever started
+#time_to_start: time since first dialysis was started (ANY) to PD initiaiton
+
+pd <- pd %>%
+  mutate(
+    time_to_start_pd = time_length(
+      interval(date_chronic_dialysis_initiated, home_dialysis_date_training_pdc_placement),
+      unit = "years"
+    ), 
+    total_dialysis_vintage = time_length(
+      interval(date_chronic_dialysis_initiated, as.Date("2025-12-31")), 
+      unit = "years"
+    ),
+    pd_vintage = time_length(
+      interval(home_dialysis_date_training_pdc_placement, as.Date("2025-12-31")), 
+      unit = "years"
+    )
+  )
+
+#Then will use summary function to visualize snapshot of this new variable 
+summary(pd %>% select(time_to_start_pd, total_dialysis_vintage, pd_vintage))
+
+#Then will use summary function to visualize snapshot of this new variable 
+head(tibble(pd$time_to_start_pd))
+head(tibble(pd$total_dialysis_vintage))
+
+
+```
+
+*Note: Even with the dates in the right order (date_chronic_dialysis_initiated first, home_dialysis_date_training_pdc_placement second), I got some slightly negative numbers given Clinical workflow (Elective/Pre-emptive PD): A patient has their PD catheter placed surgically before their kidneys fail enough to officially start chronic dialysis (e.g., catheter placed in January, chronic dialysis officially initiated in March)*
+
+```{r}
+pd <- pd %>%
+  mutate(
+    nephrologist = case_when(
+      nephrologist == 0 ~ "No",
+      nephrologist == 1 ~ "Yes",
+      TRUE ~ NA_character_
+    ),
+    nephrologist = factor(
+      nephrologist,
+      levels = c(
+        "No",
+        "Yes"
+        )
+    )
+  )
+
+pd <- pd %>%
+  mutate(
+    kidney_txp_information = case_when(
+      kidney_txp_information == 0 ~ "No",
+      kidney_txp_information == 1 ~ "Yes",
+      kidney_txp_information == 2 ~ "Unknown",
+      TRUE ~ NA_character_
+    ),
+      kidney_txp_information = factor(
+      kidney_txp_information,
+      levels = c(
+        "No",
+        "Yes",
+        "Unknown"
+      )
+    )
+  )
+
+pd <- pd %>%
+  mutate(
+      dialysis_setting = case_when(
+      dialysis_setting == 0 ~ "Home",
+      dialysis_setting == 1 ~ "Dialysis facility",
+      dialysis_setting == 2 ~ "SNF/LTAC",
+      TRUE ~ NA_character_
+    ),
+    dialysis_setting = factor(
+      dialysis_setting,
+      levels = c(
+        "Home",
+        "Dialysis facility",
+        "SNF/LTAC"
+      )
+    )
+  )
+
+pd <- pd %>%
+  mutate(
+    time_nephrologist = case_when(
+      time_nephrologist == 0 ~ "<6m",
+      time_nephrologist == 1 ~ "6-12m",
+      time_nephrologist == 2 ~ ">12m",
+      time_nephrologist == 3 ~ "NA",
+      time_nephrologist == 4 ~ "unknown",
+            TRUE ~ NA_character_
+    ),
+    time_nephrologist = factor(
+      time_nephrologist,
+      levels = c(
+        "<6m",
+        "6/12m",
+        ">12m",
+        "unknown"
+      )
+    )
+  )
+
+pd <- pd %>%
+  mutate(
+    type_of_training = case_when(
+      type_of_training == 0 ~ "HHD",
+      type_of_training == 1 ~ "ICHD",
+      type_of_training == 2 ~ "CAPD",
+      type_of_training == 3 ~ "CCPD",
+      type_of_training == 4 ~ "Other",
+      TRUE ~ NA_character_
+    ),
+    type_of_training = factor(
+      type_of_training,
+      levels = c(
+        "HHD",
+        "ICHD",
+        "CAPD",
+        "CCPD",
+        "Other"
+      )
+    )
+  )
+```
+
+```{r}
+pd <- pd %>%
+  mutate(
+    co_morbid_conditions = case_when(
+      co_morbid_conditions == 0 ~ "Ambulates",
+      co_morbid_conditions == 1 ~ "Inability to transfer",
+      co_morbid_conditions == 2 ~ "Needs assistance",
+      co_morbid_conditions == 3 ~ "Institutionalized",
+      co_morbid_conditions == 4 ~ "Vision impaired",
+      co_morbid_conditions == 5 ~ "Drugs",
+      co_morbid_conditions == 6 ~ "Others",
+      TRUE ~ NA_character_
+    ),
+    co_morbid_conditions = factor(
+      co_morbid_conditions,
+      levels = c(
+      "Ambulates",
+      "Inability to transfer",
+      "Needs assistance",
+      "Institutionalized",
+      "Vision impaired",
+      "Drugs",
+      "Others"
+      )
+    )
+  )
+
+pd <- pd %>%
+  mutate(
+    prior_employement = case_when(
+      prior_employement == 0 ~ "unemployed",
+      prior_employement == 1 ~ "FT",
+      prior_employement == 2 ~ "PT",
+      prior_employement == 3 ~ "Home",
+      prior_employement == 4 ~ "Retired",
+      prior_employement == 5 ~ "Disability",
+      prior_employement == 6 ~ "Medical leave",
+      prior_employement == 7 ~ "Student",
+      TRUE ~ NA_character_
+    ),
+    prior_employement = factor(
+      prior_employement,
+      levels = c(
+     "unemployed",
+     "FT",
+     "PT",
+     "Home",
+     "Retired",
+    "Disability",
+    "Medical leave",
+    "Student"
+      )
+    )
+  )
+
+pd <- pd %>%
+  mutate(
+    current_employement = case_when(
+      current_employement == 0 ~ "unemployed",
+      current_employement == 1 ~ "FT",
+      current_employement == 2 ~ "PT",
+      current_employement == 3 ~ "Home",
+      current_employement == 4 ~ "Retired",
+      current_employement == 5 ~ "Disability",
+      current_employement == 6 ~ "Medical leave",
+      current_employement == 7 ~ "Student",
+      TRUE ~ NA_character_
+    ),
+    current_employement = factor(
+      current_employement,
+      levels = c(
+     "unemployed",
+     "FT",
+     "PT",
+     "Home",
+     "Retired",
+    "Disability",
+    "Medical leave",
+    "Student"
+      )
+    )
+  )
+```
+
+```{r}
+
+#Given that many categorical variables showed as numeric and viceversa, had to transform them appropriately
+
+pd_clean <- pd %>% mutate(across(c(dialysis_unit,sex,race,ethnicity,medicare_application,prior_employement,current_employement,co_morbid_conditions,nephrologist,time_nephrologist,access,dialysis_setting,dialysis_type,kidney_txp_information,name_nephrologist,type_of_training), as.factor))
+
+#View(pd_clean)
+```
+
+```{r}
+#initially I attempted using the tidyr::drop_na() command to get a set of complete cases for a dataset (dropping all samples with missing data), however this dropped sample population in half (n=91) down to (n=46) so decided to keep original data frame with missing values for the analysis
+```
+
+## 3.4 Data Summary {#sec-summary}
+
+```{r}
+
+head(tibble(pd_clean))
+pd_clean |> summarize(pd_vintage = mean(pd_vintage))
+pd_clean |> summarize(total_dialysis_vintage = mean(total_dialysis_vintage))
+pd_clean |> summarize(time_to_start_pd = mean(time_to_start_pd))
+
+pd_clean |> summarize(across(pd_vintage:total_dialysis_vintage, c( ~ mean(.x,  ), ~ sd(.x, ))))
+
+pd_clean |> summarize(across(time_to_start_pd:total_dialysis_vintage, c( ~ mean(.x,  ), ~ sd(.x, ))))
+
+pd_clean |> summarize(across(time_to_start_pd:pd_vintage, c( ~ mean(.x,  ), ~ sd(.x, ))))
+```
+
+## 3.5 Data Visualization {#sec-visualization}
+
+### 3.5.1 Table 1: Summary Table: Baseline characteristics compared between PD-first and PD-switch populations
+
+```{r}
+#For descriptive statistics initially I created a "Table 1" of summary statistics for the studied population wih the tbl_summary() function of the gtsummary package, except project_id_number  nor zip_code.
+table1 <- pd_clean |>
+  tbl_summary(
+    by = dialysis_type,
+    include = -c(
+      project_id_number,
+      zip_code,
+      date_chronic_dialysis_initiated,
+      home_dialysis_date_training_pdc_placement,
+      home_dialysis_training_completed,
+      name_nephrologist
+   ),
+    statistic = list(
+      age_years ~ "{mean} ± {sd}",
+      all_continuous() ~ "{median} ({p25} - {p75})",
+      all_categorical() ~ "{n} ({p}%)"
+    ),
+    digits = all_continuous() ~ 2
+  ) |>
+  add_overall() |>  
+  add_p(
+    test = age_years ~ "t.test",
+    test.args = age_years ~ list(var.equal = TRUE)
+  ) |>
+  modify_footnote(
+    all_stat_cols() ~ "Mean ± SD; Median (Q1 - Q3); n (%)"
+  )
+
+table1
+
+#table1 |> as_tibble() |> View()
+```
+
+### 3.5.2 Confirming data is coherent
+
+```{r}
+#To visually confirm the data, will plot dialysis_type  vs  dialysis_setting (home vs clinic). If data is coherent, ALL PD first should have been initiated while at HOME, vs ALL PD switch would have been initiated in a dialysis clinic and later transitioned to home:
+  ggplot(data = pd_clean, aes(x = dialysis_type, fill = dialysis_setting)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Dialysis Type",
+    y = "Count",
+    title = "PD first vs PD switch by dialysis setting",
+    fill = "Diaysis setting when dialysis was initiated"
+  )
+```
+
+```{r}
+counts <- table(pd_clean$dialysis_setting)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$dialysis_setting, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+```
+
+```{r}
+#To visually confirm the data, will plot dialysis_type  vs  dialysis access (PDC,  AVF, AVG, HD catheter)). If data is coherent, ALL PD first should have been initiated wiht a PDC  and NONE of the PD switch would have been had a PDC initially as started on HD first hten transitioned to PD later
+
+summary(pd_clean$access)
+
+ggplot(data = pd_clean, aes(x = dialysis_type, fill = access)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Count",
+    y = "Dialysis Access",
+    title = "PD first vs PD switch by Dialysis Access",
+    fill = "Dialysis Access"
+  )
+
+#If data is coherent, ALL PD switch should have been trained on either CAPD or CCPD , PD switch could have been traine don either modality
+
+summary(pd_clean$type_of_training)
+
+ggplot(data = pd_clean, aes(x = dialysis_type, fill = type_of_training)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Count",
+    y = "Dialysis Access",
+    title = "PD first vs PD switch by Type of training",
+    fill = "Type of training"
+  )
+
+
+```
+
+```{r}
+counts <- table(pd_clean$access)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$access, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+```
+
+```{r}
+counts <- table(pd_clean$type_of_training)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$type_of_training, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+```
+
+***Interpretation: fisher.test(tab) result (p \< 2.2e-16) showed a statistically significant difference (p \< 0.001), between the PD first and PD switch groups regarding dialysis access , first dilaysis setting and first type of training.Of note: because initial dialysis access , initial dialysis setting AND initial training defines whether a patient is "PD first" versus "PD switch," these two variables are structurally collinear with dialysis_type. Therefore, would not be able to include initial dialysis access as a predictor in a multivariable regression model since it will cause complete separation and break the model***
+
+## 3.6 Statistical Methods {#sec-statistics}
+
+### 3.6.1 Univariate Analysis
+
+#### 3.6.1.1 Continuous variables: Mean ± standard deviation or median (IQR), Student's t-test
+
+```{r}
+ggplot(pd_clean, aes(x = dialysis_type, y = age_years, fill = dialysis_type)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA, show.legend = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.6, show.legend = FALSE) +
+  labs(
+    title = "Patient Age by First Dialysis Modality",
+    x = "First dialysis modality",
+    y = "Age in years"
+  )
+```
+
+```{r}
+#Will first check distribution of the variables visually with hist  and statistically with shapiro.test 
+
+#age_years variable is normally distributed (p = 0.1305 > 0.05), so should use Mean ± SD and Student's t-test.
+hist(pd_clean$age_years)
+shapiro.test(pd_clean$age_years)
+
+mean_age <- mean(pd_clean$age_years, na.rm = TRUE)
+sd_age   <- sd(pd_clean$age_years, na.rm = TRUE)
+
+sprintf("%.2f ± %.2f", mean_age, sd_age)
+
+t.test(age_years ~ dialysis_type, data = pd_clean, var.equal = TRUE)
+
+pd_clean %>%
+  group_by(dialysis_type) %>%
+  summarise(
+    n = sum(!is.na(age_years)),
+    mean_sd = sprintf("%.2f ± %.2f", mean(age_years, na.rm = TRUE), sd(age_years, na.rm = TRUE))
+  )
+```
+
+*Interpretation: T test showed NO statistically significant difference in age between the PD first and PD switch groups (p = 0.0997 \> 0.05). Overall Cohort Age: 59.44 ± 16.70 years. Group Comparison (dialysis_type):PD first: Mean age is 61.53 years.PD switch: Mean age is 55.27 years. Significance (p = 0.09972): Because the p-value is greater than 0.05 (and the 95% confidence interval -1.22 to 13.73 crosses 0), the \~6.26-year difference between groups is not statistically significant*
+
+#### 3.6.1.2 Categorical Nominal variables: Frequencies and percentages for overall data analysis
+
+Used Pearson's Chi-squared test if all expected cell counts \>= 5 or Fisher's exact test IF any expected cell count \< 5
+
+```{r}
+ggplot(data = pd_clean, aes(x = dialysis_unit, fill = dialysis_type)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Count",
+    y = "Dialysis Unit",
+    title = "PD first vs PD switch by dialysis unit",
+    fill = "First Dialysis Modality"
+  )
+```
+
+```{r}
+counts <- table(pd_clean$dialysis_unit)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$dialysis_unit, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+```
+
+```{r}
+summary(pd_clean$medicare_application)
+
+
+pd_clean %>%
+filter(!is.na(medicare_application)) %>%
+ggplot(aes(x = dialysis_type, fill = medicare_application)) +  
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Count",
+    y = "Medicare Application at time of dialysis initiation",
+    title = "PD first vs PD switch by medicare application",
+    fill = "Medicare Application"
+  )
+```
+
+*No difference between first dialysis modality and dialysis unit nor medicare application*
+
+```{r}
+ggplot(data = pd_clean, aes(x = dialysis_type, fill = race)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "First dialysis modality",
+    y = "Count",
+    title = "PD first vs PD switch by race",
+    fill = "Race"
+  )
+```
+
+```{r}
+counts <- table(pd_clean$race)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$race, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+```
+
+```{r}
+ggplot(data = pd_clean, aes(x = dialysis_type, fill = ethnicity)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "First dialysis modality",
+    y = "Count",
+    title = "PD first vs PD switch by ethnicity",
+    fill = "Ethnicity"
+  )
+```
+
+***Interpretation: fisher.test(tab) result revealed a statistically significant difference in racial distribution between the PD first and PD switch groups (p = 0.02022 \< 0.05), driven by a higher proportion of Black patients in PD switch (75.9% vs. 48.3%) and a higher proportion of White patients in PD first (39.7% vs. 10.3%).***
+
+*No difference between first dialysis modality and ethnicity*
+
+```{r}
+ggplot(data = pd_clean, aes(x = dialysis_type, fill = prior_employement)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Dialysis Type",
+    y = "Count",
+    title = "PD first vs PD switch by prior employement status",
+    fill = "Prior Employment Type"
+  )
+```
+
+```{r}
+  ggplot(data = pd_clean, aes(x = dialysis_type, fill = current_employement)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Dialysis Type",
+    y = "Count",
+    title = "PD first vs PD switch by prior employement status",
+    fill = "Current Employment Type"
+  )
+```
+
+```{r}
+counts <- table(pd_clean$prior_employement)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$prior_employement, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+
+counts <- table(pd_clean$current_employement)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$current_employement, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+
+```
+
+*Interpretation:no statistically significant difference in employment status (prior or current) between the PD first and PD switch groups*
+
+#### 3.6.1.3 Categorical: Ordinal Variables:
+
+```{r}
+counts <- table(pd_clean$time_nephrologist)
+pcts   <- prop.table(counts) * 100
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+# 3. Group Breakdown (PD first vs. PD switch)
+tab <- table(pd_clean$time_nephrologist, pd_clean$dialysis_type)
+cbind(
+  PD_first_n    = tab[, "PD first"],
+  PD_first_pct  = round(prop.table(tab, 2)[, "PD first"] * 100, 1),
+  PD_switch_n   = tab[, "PD switch"],
+  PD_switch_pct = round(prop.table(tab, 2)[, "PD switch"] * 100, 1)
+)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#used fisher test given expected counts < 5
+fisher.test(tab)
+
+```
+
+*Interpretation: fisher.test(tab) result (p = 0.5073) confirms no statistically significant difference in pre-dialysis nephrology care duration between the PD first and PD switch groups (p = 0.507 \> 0.05). Of note: 31 missing values NA.*
+
+```{r}
+counts <- table(pd_clean$co_morbid_conditions)
+pcts   <- prop.table(counts) * 100
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+# 3. Group Breakdown (PD first vs. PD switch)
+tab <- table(pd_clean$co_morbid_conditions, pd_clean$dialysis_type)
+cbind(
+  PD_first_n    = tab[, "PD first"],
+  PD_first_pct  = round(prop.table(tab, 2)[, "PD first"] * 100, 1),
+  PD_switch_n   = tab[, "PD switch"],
+  PD_switch_pct = round(prop.table(tab, 2)[, "PD switch"] * 100, 1)
+)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#used fisher test given expected counts < 5
+fisher.test(tab)
+
+```
+
+*Interpretation: fisher.test(tab) result confirms no statistically significant difference in pre-dialysis comorbid conditions between the PD first and PD switch groups*
+
+***• There were no patients with documented mobility impairement in either group: Ambulates, Inability to transfer, and Institutionalized all had 0 patients (0.0%).***
+
+*• Almost the entire cohort (84 / 87, 96.6%) falls into Other non-mobility related comorbidity such as HTN, diabetes, cancer, etc, categories which were not inluded in this analysis but rather grouped as "Others" (56 in PD first, 28 in PD switch).*
+
+*• Only 3 patients total (3.4%) had documented functional impairments or barriers: Needs assistance (n = 1, 1.1%), Vision impaired (n = 1, 1.1%), and Drugs (n = 1, 1.1%).*
+
+#### 3.6.1.4 Categorical Binary variables:
+
+```{r}
+
+pd_clean |>
+  group_by(dialysis_type) |>
+  summarize(my.count = n()) |>
+  mutate(prop = my.count/sum(my.count))
+
+ggplot(data = pd_clean, aes(x = dialysis_type, fill = sex)) +   
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "First dialysis modality",
+    y = "Count",
+    title = "PD first vs PD switch by sex",
+    fill = "Sex"
+  )
+```
+
+```{r}
+counts <- table(pd_clean$sex)
+pcts   <- prop.table(counts) * 100
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$sex, pd_clean$dialysis_type)
+cbind(
+  PD_first_n    = tab[, "PD first"],
+  PD_first_pct  = round(prop.table(tab, 2)[, "PD first"] * 100, 1),
+  PD_switch_n   = tab[, "PD switch"],
+  PD_switch_pct = round(prop.table(tab, 2)[, "PD switch"] * 100, 1)
+)
+
+#  Checked Expected Counts and used Chisq  given expected conuts > 5 
+chisq.test(tab)$expected 
+chisq.test(tab, correct = FALSE)
+```
+
+*Interpretation: Overall, 60.9% (n = 53) of the cohort was male and 39.1% (n = 34) was female, with no statistically significant difference in sex distribution between the PD first and PD switch groups (60.3% vs. 62.1% male; p = \[p-value\], Pearson's chi-squared test).*
+
+```{r}
+summary(pd_clean$nephrologist)
+pd_clean %>%
+filter(!is.na(nephrologist)) %>%
+ggplot(aes(x = dialysis_type, fill = nephrologist)) +    
+  geom_bar(position = "dodge") + 
+  labs(
+    x = "Count",
+    y = "Established Nephrologist at time of dialysis initiation",
+    title = "PD first vs PD switch by Established Nephrologist",
+    fill = "Established Nephrologist"
+  )
+```
+
+```{r}
+summary(pd_clean$kidney_txp_information)
+```
+
+*No difference between having an established nephrologist or had received transplan tinformation at time of dialysis initiation*
+
+## 3.7 Additional Exploratory Data Analysis {#sec-EDA}
+
+```{r}
+ggplot(pd_clean, aes(x = dialysis_type, y = time_to_start_pd, fill = dialysis_type)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA, show.legend = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.6, show.legend = FALSE) +
+  labs(
+    title = "time_to_start_pd by First Dialysis Modality",
+    x = "First dialysis modality",
+    y = "time_to_start_pd in years"
+  )
+```
+
+```{r}
+ggplot(pd_clean, aes(x = dialysis_type, y = pd_vintage, fill = dialysis_type)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA, show.legend = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.6, show.legend = FALSE) +
+  labs(
+    title = "PD Vintage by First Dialysis Modality",
+    x = "First dialysis modality",
+    y = "PD Vintage in years"
+  )
+```
+
+```{r}
+ggplot(pd_clean, aes(x = dialysis_type, y = total_dialysis_vintage, fill = dialysis_type)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA, show.legend = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.6, show.legend = FALSE) +
+  labs(
+    title = "Dialysis Vintage by First Dialysis Modality",
+    x = "First dialysis modality",
+    y = "Total Dialysis Vintage in years"
+  )
+```
+
+```{r}
+ggplot(pd_clean, aes(x = total_dialysis_vintage, y = age_years, color = dialysis_type)) + 
+    geom_point() + 
+    labs(title = "Dialysis Vintage vs age") +
+    labs(x = "Total Dialysis Vintage in years", y = "Age in years")
+```
+
+```{r}
+ggplot(pd_clean, aes(x = pd_vintage, y = age_years, color = dialysis_type)) + 
+    geom_point() + 
+    labs(title = "PD Vintage vs age") +
+    labs(x = "PD Vintage in years", y = "Age in years")
+```
+
+***Therefore: can NOT run linear regression models on these continuous variables since these do NOT hold a linear relationship***
+
+```{r}
+ggplot(pd_clean, aes(x = time_to_start_pd, y = age_years, color = dialysis_type)) + 
+  geom_point() + 
+  labs(title = "time_to_start_pd vs age") +
+  labs(x = "time_to_start_pd", y = "Age in years")
+```
+
+```{r}
+ggplot(pd_clean, aes(x = time_to_start_pd, y = total_dialysis_vintage, color = dialysis_type)) + 
+  geom_point() + 
+  labs(title = "time_to_start_pd vs dialysis vintage") +
+  labs(x = "time_to_start_pd", y = "dialysis vintage in years")
+```
+
+```{r}
+
+```
+
+```{r}
+ggplot(pd_clean, aes(x = total_dialysis_vintage, y = pd_vintage, color = dialysis_type)) + 
+  geom_point() + 
+  labs(title = "Dialysis Vintage vs PD vintage") +
+  labs(x = "Total Dialysis Vintage in years", y = "PD vintage in years")
+```
+
+```{r}
+ 
+model <- lm(total_dialysis_vintage ~ pd_vintage, data = pd_clean)
+
+tidy(model, conf.int = TRUE)
+```
+
+***As expected: highly statistically significant positive relationship between total_dialysis_vintage and pd_vintage (p \< 0.001)*** ***BUT: given these observations are NOT independent, can NOT run linear regression models on these continuous variables***
+
+```{r}
+ggplot(pd_clean, aes(y = name_nephrologist, fill = dialysis_type)) +
+  geom_bar() +
+  labs(
+    title = "PD First vs PD Switch by Nephrologist",
+    x = "Count",
+    y = "Nephrologist",
+    fill = "Modality"
+  )
+```
+
+```{r}
+counts <- table(pd_clean$name_nephrologist)
+pcts   <- prop.table(counts) * 100
+
+sprintf("%s: %d (%.1f%%)", names(counts), counts, pcts)
+
+tab <- table(pd_clean$name_nephrologist, pd_clean$dialysis_type)
+tab
+round(prop.table(tab, margin = 2) * 100, 1)
+
+#Will Check Expected Counts
+chisq.test(tab)$expected
+
+#Used Fisher's given expected counts < 5
+fisher.test(tab)
+```
+
+***Interpretation: fisher.test(tab) result (p = 0.003192) revealed a statistically significant difference across which nephrologist initiated the patient on dialysis (n=19), between the PD first and PD switch groups (p = 0.003 \< 0.05)Statistical Significance (p = 0.003192): Because 0.0032 is well below 0.05, the distribution of categories 1 through other differs significantly between PD first (n = 58) and PD switch (n = 29).***
+
+## 3.8 Regression Models {#sec-Regression}
+
+### 3.8.1 Linear regression models: in my data, only had dependent variables or those with non-linear relationships
+
+### 3.8.2 Binary Logistic regression model for nephrologist and race
+
+***Note for Multivariable Regression: Because this variable has 19 categories and several categories contain only 1 patient (expected = 0.67 + 0.33 = 1), putting all 19 raw levels directly into a multivariable regression model will cause unstable estimates or convergence errors. Before running regression, will collapse rare categories (n \< 5) into "Other"***
+
+```{r}
+pd_clean$name_nephrologist <- fct_lump_min(factor(pd_clean$name_nephrologist), min = 5, other_level = "other")
+```
+
+```{r}
+#Will test if First Dialysis Modality is associated with a specific nephrologist clinician in a logistic regression model
+
+#First will pick reference group to  clinician"other" (largest   group) using relevel()
+
+pd_clean$name_nephrologist <- droplevels(factor(pd_clean$name_nephrologist))
+
+pd_clean$name_nephrologist <- relevel(pd_clean$name_nephrologist, ref = "other")
+
+#Then will run glm model
+pd_model_clinician <- glm(dialysis_type ~ name_nephrologist, family = binomial(link = "logit"), data = pd_clean)
+
+#Report in the log-odds scale initially
+summary(pd_model_clinician)
+
+tidy(pd_model_clinician, conf.int = TRUE, exponentiate = TRUE)
+
+
+#however, Because Nephrologist 1 has zero PD switch patients, this breaks the logistic regression model when it tries to calculate an Odds Ratio comparing every other nephrologist against 0 which mathematically approaches infinity, so had to use penalized profile likelihood model with firth model for this:
+firth_model <- logistf(dialysis_type ~ name_nephrologist, data = pd_clean)
+summary(firth_model)
+
+firth_results <- data.frame(
+  term     = names(coef(firth_model)),
+  OR       = round(exp(coef(firth_model)), 3),
+  conf.low = round(exp(firth_model$ci.lower), 3),
+  conf.high= round(exp(firth_model$ci.upper), 3),
+  p.value  = round(firth_model$prob, 4)
+)
+
+firth_results
+
+```
+
+*Interpretation:* • Statistically Significant Nephrologists (p \< 0.05): • name_nephrologist1 (OR = 0.023, 95% CI: \<0.001–0.212, p = 0.0001): Because Firth's method penalized the zero-event cell (11 PD first, 0 PD switch), it produced a finite Odds Ratio and confirmed that Nephrologist 1 had 97.7% lower odds of PD switch (p \< 0.001) compared to "other" nephrologists. • name_nephrologist16 (OR = 0.085, 95% CI: 0.008–0.447, p = 0.0024): 91.5% lower odds of PD switch (p = 0.002). • name_nephrologist2 (OR = 0.179, 95% CI: 0.029–0.820, p = 0.0260): 82.1% lower odds of PD switch (p = 0.026). • name_nephrologist10 (OR = 0.207, 95% CI: 0.033–0.981, p = 0.0471): 79.3% lower odds of PD switch (p = 0.047).
+
+```{r}
+#Will test if First Dialysis Modality is associated with Race in a logistic regression model
+
+#First will pick reference group to Black (largest racial group) using relevel()
+
+pd_clean$race <- droplevels(factor(pd_clean$race))
+
+pd_clean$race <- relevel(pd_clean$race, ref = "White")
+
+#Then will run glm model
+pd_model_white <- glm(dialysis_type ~ race, family = binomial(link = "logit"), data = pd_clean)
+
+#Report in the log-odds scale initially
+summary(pd_model_white)
+
+#Will get OR after exponentiation
+tidy(pd_model_white, conf.int = TRUE, exponentiate = TRUE)
+
+```
+
+***Using White (n = 26) as the reference group in a binary logistic regression model showed that Black patients have 6.02 times higher odds of being in the PD switch group compared to White patients (OR = 6.024, 95% CI: 1.798–27.736, p = 0.008)*****.**\*
+
+```{r}
+#Will test if First Dialysis Modality is associated with Race in a logistic regression model
+
+#First will change reference group to Black (largest racial group) using relevel()
+
+pd_clean$race <- droplevels(factor(pd_clean$race))
+
+pd_clean$race <- relevel(pd_clean$race, ref = "Black")
+
+#Then will run glm model
+pd_model_black <- glm(dialysis_type ~ race, family = binomial(link = "logit"), data = pd_clean)
+
+#Report in the log-odds scale initially
+summary(pd_model_black)
+
+#Will get OR after exponentiation
+tidy(pd_model_black, conf.int = TRUE, exponentiate = TRUE)
+
+summary(pd_clean$race)
+```
+
+***Using Black (n = 50) as reference group in a binary logistic regression model, showed that White patients have an 83.4% lower odds of starting on hemodialysis and switching to PD (and conversely, higher odds of starting PD first) compared to Black patients (OR = 0.166, 95% CI: 0.036–0.556, p = 0.008)***
+
+### 3.8.3 Multivariable Logistic regression model adjusting for confounders
+
+***Question: "Is this racial difference driven by race/healthcare access itself, or is it because Black patients in your cohort happened to be younger, had different comorbidities, or lacked pre-dialysis nephrology care?"***
+
+*To answer this question and adjust for confounding variables, will create a multivariable logisitic regression model by combining name_nephrologist, race, vintage/time variables, and clinical covariates into a single glm() formula*
+
+```{r}
+levels(pd_clean$dialysis_type)
+
+#Had several issues due to only n=56 subjects having complete data across all data columns, so had to mutate my data frame to narrow  the covariates to the most clinically essential 4–5 variables 
+
+
+pd_clean <- pd_clean %>%
+  mutate(
+    dialysis_type = factor(dialysis_type),
+    race = relevel(factor(race), ref = "Black"),
+    neph_glm = fct_collapse(factor(name_nephrologist), other = c("other", "1"))
+  )
+
+#I had to combine nephrologist 1into the others as 100% of nephrologist 1 patients were ALL PD first so would not fit the model
+
+
+mv_model <- glm(dialysis_type ~ neph_glm + race + age_years + sex, data = pd_clean,  family = binomial(logit))
+summary(mv_model)
+```
+
+***race White vs. race Black (Reference): White patients had 82.6% lower odds of being in the target dialysis_type category compared to Black patients (OR = 0.174, 95% CI: 0.030–0.756, p = 0.0306), even after adjusting for nephrologist, age, and se***
+
+***Nephrologist (neph_glm): Once Nephrologist 1 was combined into the "other" reference group and adjusted for race, age, and sex, individual nephrologist differences were no longer statistically significant (p ranging from 0.166 to 0.735), suggesting the differences seen in the unadjusted model were largely driven by patient demographics (such as race) rather than physician-specific practice alone***
+
+***age_years & sex Female: Neither age (OR = 0.985, p = 0.370) nor female sex (OR = 0.567, p = 0.304) was significantly associated with dialysis_type***
+
+Will use parsnip to create logistic regression models based on `glm`
+
+```{r}
+mv_model <- glm(dialysis_type ~ neph_glm + race + age_years + sex, data = pd_clean,  family = binomial(logit))
+summary(mv_model)
+
+lr_cls_spec <- 
+  logistic_reg() |> 
+  set_engine("glm")
+
+#Fit the model  
+# Syntax model_fit <- model_spec <- fit(formula, data)
+lr_cls_fit <- 
+  lr_cls_spec |>
+  fit(dialysis_type ~ neph_glm + race + age_years + sex, data = pd_clean)
+
+#Analogous to summary of regression from Practicum 9
+lr_cls_fit
+
+#Now we can easily extract information
+tidy(lr_cls_fit)
+
+```
+
+\*\*\*\*\*Table 2 (below) shows the multivariable logistic regression results predicting the odds of a patient being a "PD switch" (transferring from hemodialysis to peritoneal dialysis) versus "PD first" (starting directly on peritoneal dialysis), adjusted simultaneously for nephrologist, race, age, and sex (n = 87).\*\*\*\*\*
+
+OR (Adjusted Odds Ratio): Compares the odds of "PD switch" in each group against its reference group while holding all other variables constant.
+
+OR \< 1.0: Lower odds of "PD switch" (meaning higher odds of starting "PD first").
+
+OR \> 1.0: Higher odds of "PD switch".
+
+OR = 1.0: No difference.
+
+```{r}
+ci <- suppressMessages(confint(mv_model))
+
+table2 <- data.frame(
+  OR = round(exp(coef(mv_model)), 2),
+  CI_95 = paste0(round(exp(ci[, 1]), 2), " - ", round(exp(ci[, 2]), 2)),
+  p_value = round(summary(mv_model)$coefficients[, 4], 3)
+)[-1, ]
+
+print(table2)
+```
+
+***Interpretation: In multivariable logistic regression adjusting for treating nephrologist, age, and sex (n = 87), White race was independently associated with significantly lower odds of switching to peritoneal dialysis from another modality rather than initiating PD first compared with Black race (aOR 0.17, 95% CI 0.03–0.76, p = 0.031). Treating nephrologist, patient age, and sex were not significantly associated with PD initiation pathway***
+
+***1. Race (Reference group: Black) Main Significant Finding***
+
+***race White (OR = 0.17, 95% CI: 0.03–0.76, p = 0.031): After adjusting for nephrologist, age, and sex, White patients had 83% lower odds of entering PD via a switch (1 - 0.17 = 0.83) compared to Black patients, meaning White patients were significantly more likely to start on "PD first".***
+
+race Asian (OR = 0.60 , 95% CI: 0.07–4.76, p = 0.625 ): Asian patients had 40% lower odds of "PD switch" than Black patients, but the wide confidence interval crosses 1.00 and is not statistically significant (likely due to small subgroup size).
+
+race Other (OR = 0.91, 95% CI: 0.03–14.76 , p = 0.945 ): No statistically significant difference compared to Black patients.
+
+2.  Nephrologist (neph_glm, Reference group: "other" + Nephrologist 1)
+
+neph_glm10 through neph_glm5 ( ORs = 0.23 to 1.52 , all p \> 0.16 ): None of the individual nephrologists differed significantly from the reference group once race, age, and sex were accounted for. Every 95% CI crosses 1.00, indicating that apparent differences between doctors in unadjusted analyses were explained by patient demographics rather than an independent physician effect.
+
+3.  Age (age_years) (OR = 0.99, 95% CI: 0.95–1.02 , p = 0.370 ): Each additional year of age changed the odds of "PD switch" by only 1% (OR = 0.99), which is not statistically significant. Age did not influence whether patients started on PD first or switched later.
+
+4.  Sex (Reference group: Male)
+
+sex Female (OR = 0.57, 95% CI: 0.18–1.64, p = 0.304): Female patients had 43% lower odds of "PD switch" compared to male patients, but this difference was not statistically significant (p = 0.304).
+
+## 3.9 Spacial Data
+
+### 3..1. Zip-Code analysis
+
+Map A: Proportion (%) of "PD Switch" vs. "PD First" by ZIP Code
+
+```{r}
+# 1. Get Philadelphia outline and Philadelphia ZIP code (ZCTA) borders
+philly.map <- counties(state = "PA", cb = TRUE) |>
+  filter(NAME == "Philadelphia")
+
+zcta <- get_acs(geography = "zcta", variables = "B01003_001", year = 2022, geometry = TRUE) |>
+  select(zip5 = GEOID, geometry) |>
+  st_transform(st_crs(philly.map))
+
+philly.zips <- st_intersection(zcta, philly.map)
+
+# 2. Join patient data to ZCTA polygons, convert to points, and jitter
+pd.geo <- pd_clean |>
+  mutate(zip5 = str_pad(str_sub(as.character(zip_code), 1, 5), 5, pad = "0")) |>
+  inner_join(zcta, by = "zip5") |>
+  st_as_sf() |>
+  st_centroid() |>
+  st_intersection(philly.map) |>
+  st_jitter(factor = 0.015)
+
+# 3. Select two types
+pd.first <- filter(pd.geo, dialysis_type == "PD first")
+pd.switch <- filter(pd.geo, dialysis_type == "PD switch")
+
+# 4. Plot with ZCTA borders and jittered points
+ggplot() +
+  geom_sf(data = philly.zips, fill = "grey97", color = "grey75", linewidth = 0.25) +
+  geom_sf(data = philly.map, fill = NA, color = "black", linewidth = 0.5) +
+  geom_sf(data = pd.first, color = "blue", alpha = 0.6, size = 2) +
+  geom_sf(data = pd.switch, color = "red", alpha = 0.7, size = 2) +
+  labs(title = "Philadelphia: PD First (Blue) vs. PD Switch (Red)") +
+  theme_bw()
+```
+
+Neighborhood income
+
+```{r}
+zcta_inc <- tidycensus::get_acs(
+  geography = "zcta",
+  variables = "B19013_001",
+  year = 2022,
+  geometry = FALSE
+) %>%
+  select(zip5 = GEOID, median_income = estimate)
+
+pd_spatial <- pd_clean %>% 
+  select(-any_of(c("zip5", "median_income"))) %>% 
+  mutate(zip5 = str_pad(str_sub(as.character(zip_code), 1, 5), 5, pad = "0")) %>% 
+  left_join(zcta_inc, by = "zip5")
+
+glm(factor(dialysis_type) ~ neph_glm + race + age_years + sex + I(median_income / 10000), 
+    data = pd_spatial, 
+    family = binomial) %>% 
+  summary()
+```
+
+*Interpretation: Neighborhood Income (I(median_income/10000))* •*Estimate = +0.07214 (aOR = exp(0.07214) = 1.07, 95% CI: 0.91–1.28, p = 0.4022).* •*Each \$10,000 increase in ZIP-code median household income was not significantly associated with whether a patient started on "PD first" vs. "PD switch".*
+
+***Race (raceWhite vs. raceBlack Reference): After adding neighborhood income alongside nephrologist, age, and sex, raceWhite became even stronger (Estimate = -2.05262, aOR = 0.13, p = 0.0249 vs. p = 0.0306 before). White patients had 87% lower adjusted odds of entering PD via a switch compared to Black patients (1 - 0.13 = 0.87), demonstrating that the racial difference in PD initiation pathway is not driven by neighborhood-level income***
+
+Map B: Patient Volume & % PD Switch Overlaid on Neighborhood Median Income
+
+```{r}
+# 1. Get Philadelphia outline and Philadelphia ZIP code (ZCTA) borders with Median Income
+philly.map <- counties(state = "PA", cb = TRUE) |>
+  filter(NAME == "Philadelphia")
+
+zcta <- get_acs(geography = "zcta", variables = "B19013_001", year = 2022, geometry = TRUE) |>
+  select(zip5 = GEOID, median_income = estimate, geometry) |>
+  st_transform(st_crs(philly.map))
+
+philly.zips <- st_intersection(zcta, philly.map)
+
+# 2. Join patient data to ZCTA polygons, convert to points, and jitter
+pd.geo <- pd_clean |>
+  mutate(zip5 = str_pad(str_sub(as.character(zip_code), 1, 5), 5, pad = "0")) |>
+  inner_join(zcta, by = "zip5") |>
+  st_as_sf() |>
+  st_centroid() |>
+  st_intersection(philly.map) |>
+  st_jitter(factor = 0.015)
+
+# 3. Select two types
+pd.first <- filter(pd.geo, dialysis_type == "PD first")
+pd.switch <- filter(pd.geo, dialysis_type == "PD switch")
+
+# 4. Plot with ZCTA income shading and jittered points
+ggplot() +
+  geom_sf(data = philly.zips, aes(fill = median_income), color = "grey75", linewidth = 0.25) +
+  geom_sf(data = philly.map, fill = NA, color = "black", linewidth = 0.5) +
+  geom_sf(data = pd.first, color = "blue", alpha = 0.6, size = 2) +
+  geom_sf(data = pd.switch, color = "red", alpha = 0.7, size = 2) +
+  scale_fill_distiller(palette = "Greens", direction = 1, name = "Median Income ($)") +
+  labs(title = "Philadelphia: PD First (Blue) vs. PD Switch (Red) by Median Income") +
+  theme_bw()
+
+
+pd_spatial <- pd_clean %>% mutate(zip5 = str_pad(str_sub(as.character(zip_code), 1, 5), 5, pad = "0")) %>% left_join(st_drop_geometry(zcta), by = "zip5")
+
+glm(dialysis_type ~ neph_glm + race + age_years + sex + I(median_income / 10000), data = pd_spatial, family = binomial) %>% summary()
+```
+
+# 4. Results {#sec-results}
+
+***Table 1*** summarizes baseline characteristics of 87 PD patients, including 58 (66.7%) who initiated dialysis with PD (PD-first) and 29 (33.3%) who transitioned from hemodialysis to PD (PD-switch). Age, sex, ethnicity, employment status, prior nephrology care, comorbid conditions, and dialysis vintage did not differ significantly between groups (all p \> 0.05). Race was the only sociodemographic variable associated with dialysis initiation pathway (p = 0.020); Black patients were more likely to be in the PD-switch group (75.9% vs. 48.3%), whereas White patients were more likely to be in the PD-first group (39.7% vs. 10.3%).
+
+```{r}
+#Table 1
+table1
+```
+
+***Table 2*** presents the multivariable logistic regression model adjusting for race, treating nephrologist, age, and sex. White race remained independently associated with lower odds of PD-switch compared with Black race (aOR 0.17, 95% CI 0.03-0.76, p = 0.031). No significant associations were observed for nephrologist, age, or sex. These findings suggest that racial differences in dialysis initiation pathway persisted even after accounting for demographic and provider-related factors.
+
+```{r}
+#Table 2
+
+print(table2)
+
+```
+
+***Multivariable Logistic regression model***
+
+```{r}
+lr_cls_fit |> dwplot()
+tidy(lr_cls_fit) |>
+  dwplot(dot_args = list(size = 2, color = "black"),
+         whisker_args = list(color = "black"),
+         vline = geom_vline(xintercept = 0, colour = "grey50", linetype = 2)) +
+  theme_bw()
+```
+
+Most sociodemographic variables including age, sex, ethnicity, employment status, prior nephrology care, and neighborhood income were NOT associated with whether patients started dialysis with PD or transitioned from hemodialysis to PD.
+
+Race emerged as the primary factor associated with dialysis initiation pathway. Black patients were significantly more likely to enter PD through a transition from hemodialysis, while White patients were more likely to initiate dialysis directly with PD.
+
+Apparent differences among individual nephrologists were present in unadjusted analyses, but these associations disappeared after adjustment for race, age, and sex, suggesting that patient-level demographic factors rather than physician practice patterns largely explained modality pathway differences.
+
+# 5. Conclusion {#sec-conclusion}
+
+Among 87 PD patients at the University of Pennsylvania, race was the only independent predictor of dialysis initiation pathway after multivariable adjustment. White patients had approximately 83% lower odds of PD-switch compared with Black patients (aOR 0.17, 95% CI 0.03-0.76; p=0.031), indicating a significant racial disparity in direct access to PD.
+
+Future quality improvement efforts should focus on identifying and addressing barriers to PD-first initiation among Black patients, including earlier CKD education, timely PD access placement, and targeted outreach before dialysis initiation.
