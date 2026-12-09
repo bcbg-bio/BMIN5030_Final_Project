@@ -1,0 +1,361 @@
+---
+title: "Role of cholesterol metabolism in anti-tumor immunity in melanoma"
+subtitle: "BMIN5030 Final Project"
+author: "Vaibhav Jain"
+format: html
+editor: visual
+number-sections: true
+embed-resources: true
+---list.files("~/BMIN5030_Final_Project", pattern = "\\.qmd$")
+---
+
+# Overview
+
+Cutaneous melanoma is an aggressive form of skin cancer. Preclinical data from our lab indicate that cholesterol metabolism could dampen the anti-tumor immune response and thereby contribute to immunotherapy resistance. We therefore analyzed public single-cell RNA-seq data from melanoma tumors (Jerby-Arnon et al., GSE115978) and compared the expression of cholesterol uptake, synthesis, storage, fatty acid metabolism and ferroptosis genes between treatment-naive tumors and tumors resected after immune checkpoint inhibitor (ICI) therapy, within malignant, T and stromal cells.
+
+# Methods
+
+Processed counts and cell annotations were analyzed in R with Seurat v5: log-normalization, cell-cycle scoring, variable gene selection, PCA and UMAP. Cell types are the published annotations. Pre- vs post-treatment differences were tested per cell (Wilcoxon) and, for melanoma cells, by tumor-level pseudobulk (limma-voom). The comparison is between groups of tumors, not paired samples.
+
+# Setup
+
+```{r install, message=FALSE, warning=FALSE, results="hide"}
+pkgs <- c("Seurat", "data.table", "ggplot2", "dplyr", "tidyr", "tibble",
+          "scales", "R.utils", "limma", "edgeR")
+need <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
+if (length(need)) {
+  if (!requireNamespace("BiocManager", quietly = TRUE))
+    install.packages("BiocManager", repos = "https://cloud.r-project.org")
+  BiocManager::install(need, update = FALSE, ask = FALSE)
+}
+options(timeout = 1800)
+```
+
+```{r setup, message=FALSE, warning=FALSE}
+library(Seurat)
+library(data.table)
+library(ggplot2)
+```
+
+Download data: we downloaded publicly available single-cell RNA-sequencing dataset GSE115978
+
+```{r download}
+base_url <- "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE115nnn/GSE115978/suppl/"
+dir.create("data", showWarnings = FALSE)
+
+for (f in c("GSE115978_counts.csv.gz", "GSE115978_cell.annotations.csv.gz")) {
+  dest <- file.path("data", f)
+  if (!file.exists(dest))
+    download.file(paste0(base_url, f), dest, method = "libcurl", mode = "wb")
+}
+```
+
+# Load counts and annotations
+
+```{r load}
+cnt <- fread("data/GSE115978_counts.csv.gz")
+genes <- cnt[[1]]; cnt[[1]] <- NULL
+counts <- as(as.matrix(cnt), "dgCMatrix"); rm(cnt); invisible(gc())
+rownames(counts) <- genes
+
+ann <- fread("data/GSE115978_cell.annotations.csv.gz")
+stopifnot(setequal(ann$cells, colnames(counts)))
+ann <- as.data.frame(ann)
+ann <- ann[match(colnames(counts), ann$cells), ]
+rownames(ann) <- ann$cells
+
+obj <- CreateSeuratObject(counts, meta.data = ann)
+obj$treatment.group <- factor(obj$treatment.group,
+                              levels = c("treatment.naive", "post.treatment"))
+```
+
+# Normalize: Data was log normalized
+
+```{r normalize}
+obj <- NormalizeData(obj, normalization.method = "LogNormalize",
+                     scale.factor = 1e4, verbose = FALSE)
+```
+
+Cell-cycle scoring: Actively cycling cells (S phase, G2/M) express hundreds of genes in a coordinated, That coordinated expression is so strong it often dominates PCA and carves out its own clusters or UMAP islands.
+
+```{r cell-cycle}
+data("cc.genes")
+obj <- CellCycleScoring(obj, s.features = cc.genes$s.genes,
+                        g2m.features = cc.genes$g2m.genes, verbose = FALSE)
+table(obj$Phase)
+```
+
+Find variable genes: A single-cell dataset measures \~24,000 genes here, but the biological questions you're asking (which cells are malignant? which are T cells? which tumors share a state?) are encoded in a small subset that actually differ between cells.
+
+```{r hvg, warning=FALSE}
+obj <- FindVariableFeatures(obj, selection.method = "vst",
+                            nfeatures = 3000, verbose = FALSE)
+head(VariableFeatures(obj), 10)
+
+vp <- VariableFeaturePlot(obj) + ggtitle("Top 3000 highly variable genes")
+vp$data <- vp$data[is.finite(vp$data[["Average Expression"]]), ]
+vp
+```
+
+# Scale and PCA
+
+```{r pca}
+obj <- ScaleData(obj, features = VariableFeatures(obj), verbose = FALSE)
+obj <- RunPCA(obj, features = VariableFeatures(obj), npcs = 30, verbose = FALSE)
+
+VizDimLoadings(obj, dims = 1:2, reduction = "pca", ncol = 2)
+ElbowPlot(obj, ndims = 30)
+```
+
+# UMAP
+
+```{r umap}
+pc_use <- 1:20
+obj <- RunUMAP(obj, dims = pc_use, verbose = FALSE)
+```
+
+# Inspect embedding
+
+```{r inspect, warning=FALSE}
+DimPlot(obj, group.by = "cell.types", label = TRUE, repel = TRUE) + NoLegend()
+DimPlot(obj, group.by = "treatment.group") +
+  scale_color_manual(values = c("treatment.naive" = "#0279EE",
+                                "post.treatment" = "#FF9400"))
+DimPlot(obj, group.by = "Cohort") + ggtitle("Cohort check (batch)")
+FeaturePlot(obj, c("PMEL", "MLANA", "CD3E", "CD8A"), ncol = 2)
+```
+
+# Save object
+
+```{r save}
+saveRDS(obj, "GSE115978_seurat_hvg_pca_umap.rds")
+```
+
+```{r setup-de, message=FALSE, warning=FALSE}
+library(dplyr)
+library(tidyr)
+library(limma)
+library(edgeR)
+```
+
+# Genes of interest
+
+```{r genes}
+# Categories: LDL uptake/cholesterol, lipid storage, fatty acid metabolism, ferroptosis
+# Notes: SOAT1 (cholesterol acyltransferase, formerly "ACAT-1") is distinct from the
+#   HGNC gene ACAT1 (both included here); FSP1 = AIFM2; PGC1A = PPARGC1A
+gene_sets <- list(
+  LDL_uptake_cholesterol = c("LDLR","APOE","APOBEC1","SCARB1","NPC1","NPC2",
+                             "HMGCR","HMGCS1","MVK","SQLE","SREBF2"),
+  lipid_storage          = c("SOAT1","ACAT1","PLIN2","DGAT1","DGAT2"),
+  fatty_acid_metabolism  = c("CPT1A","CPT2","ACADM","ACADVL","PPARA","PPARGC1A"),
+  ferroptosis            = c("SLC7A11","GPX4","AIFM2","ACSL4","LPCAT3","FTH1","TFRC")
+)
+gene_list <- unlist(gene_sets)
+
+missing <- setdiff(gene_list, rownames(obj))
+cat("Genes tested:", length(setdiff(gene_list, missing)), "of", length(gene_list), "\n")
+if (length(missing)) cat("Not in dataset:", paste(missing, collapse = ", "), "\n")
+
+gene_category <- unlist(lapply(names(gene_sets),
+                               function(nm) setNames(rep(nm, length(gene_sets[[nm]])),
+                                                     gene_sets[[nm]])))
+```
+
+# Cell-type groups
+
+```{r groups}
+# NK cells, B cells, macrophages, and unannotated '?' cells are excluded
+# from the named groups; add them via the map below if wanted.
+groups <- list(
+  all_cells = unique(obj$cell.types),
+  T_cells   = c("T.CD8", "T.CD4", "T.cell"),
+  stromal   = c("CAF", "Endo."),
+  melanoma  = c("Mal")
+)
+```
+
+# Heatmap helper: mean expression per treatment, z-scored per gene
+
+```{r heatmap-helper}
+# Diverging palette inspired by Van Gogh's "Sunflowers":
+# chrome yellow (up) -> pale yellow -> teal/green (down)
+sunflowers <- c("#EEC925", "#F1DC99", "#9FDFE0", "#6A951F", "#91B472", "#107838", "#004025")
+
+# Base theme: Arial, 10 pt
+theme_sf <- theme_minimal(base_size = 10) +
+  theme(text = element_text(family = "Arial", size = 10))
+
+# z_span controls color-range width: values beyond +/- z_span are clamped to
+# the extreme colors, so mid-range differences spread over more of the palette.
+# Lower z_span (1.5, 1.25, 1) to make small differences more visible.
+z_span <- 2
+
+expr_heatmap <- function(obj_sub, label) {
+  feats <- setdiff(gene_list, missing)
+  d <- as.matrix(GetAssayData(obj_sub, layer = "data")[feats, ])
+  tg <- droplevels(obj_sub$treatment.group)
+  m <- sapply(levels(tg), function(k) rowMeans(d[, tg == k, drop = FALSE]))
+  z <- t(scale(t(m)))
+  z[!is.finite(z)] <- 0
+  df <- as.data.frame(z)
+  df$gene <- rownames(df)
+  df$category <- factor(unname(gene_category[df$gene]), levels = names(gene_sets))
+  df <- df[order(df$category, rownames(df)), ]
+  df$gene <- factor(df$gene, levels = rownames(df))
+  colnames(df)[1:2] <- levels(tg)
+  long <- pivot_longer(df, -c(gene, category),
+                       names_to = "treatment", values_to = "z")
+  ggplot(long, aes(treatment, gene, fill = z)) +
+    geom_tile() +
+    scale_fill_gradientn(colours = rev(sunflowers), name = "expr (z)",
+                         limits = c(-z_span, z_span), oob = scales::squish) +
+    facet_grid(category ~ ., scales = "free_y", space = "free_y") +
+    labs(x = NULL, y = NULL, title = label) +
+    theme_sf +
+    theme(axis.text.y = element_text(size = 10, family = "Arial"),
+          strip.text.y = element_text(angle = 0, size = 10))
+}
+```
+
+# Differential expression: post-ICI vs treatment-naive
+
+```{r de-function}
+# avg_log2FC > 0: upregulated in post.treatment (post-ICI resistant)
+run_de <- function(obj_sub, label) {
+  Idents(obj_sub) <- "treatment.group"
+  feats <- setdiff(gene_list, missing)
+  res <- FindMarkers(obj_sub, ident.1 = "post.treatment",
+                     ident.2 = "treatment.naive", features = feats,
+                     logfc.threshold = 0, min.pct = 0, test.use = "wilcox") |>
+    tibble::rownames_to_column("gene") |>
+    mutate(group = label,
+           category = unname(gene_category[gene]),
+           direction = ifelse(avg_log2FC > 0, "up_post", "down_post"),
+           p_adj_BH = p.adjust(p_val, method = "BH")) |>
+    arrange(p_val)
+  res[, c("group","gene","category","avg_log2FC","p_val","p_adj_BH",
+          "pct.1","pct.2","direction")]
+}
+
+de_all <- lapply(names(groups), function(g) {
+  sub <- obj
+  if (g != "all_cells") sub <- subset(obj, cell.types %in% groups[[g]])
+  cat(g, ":", ncol(sub), "cells,", sum(sub$treatment.group == "treatment.naive"),
+      "naive /", sum(sub$treatment.group == "post.treatment"), "post\n")
+  run_de(sub, g)
+}) |> bind_rows()
+```
+
+# Global: all cells
+
+```{r global}
+de_all |> filter(group == "all_cells") |>
+  mutate(across(where(is.numeric), ~ signif(.x, 3)))
+```
+
+```{r global-heat}
+expr_heatmap(obj, "All cells")
+```
+
+# T cells
+
+```{r tcells}
+de_all |> filter(group == "T_cells") |>
+  mutate(across(where(is.numeric), ~ signif(.x, 3)))
+```
+
+```{r tcells-heat}
+expr_heatmap(subset(obj, cell.types %in% groups$T_cells), "T cells")
+```
+
+# Stromal cells
+
+```{r stromal}
+de_all |> filter(group == "stromal") |>
+  mutate(across(where(is.numeric), ~ signif(.x, 3)))
+```
+
+```{r stromal-heat}
+expr_heatmap(subset(obj, cell.types %in% groups$stromal), "Stromal cells")
+```
+
+# Melanoma cells
+
+```{r melanoma}
+de_all |> filter(group == "melanoma") |>
+  mutate(across(where(is.numeric), ~ signif(.x, 3)))
+```
+
+```{r melanoma-heat}
+expr_heatmap(subset(obj, cell.types %in% groups$melanoma), "Melanoma cells")
+```
+
+# Summary heatmap of log2FC
+
+```{r heatmap}
+heat <- de_all |>
+  mutate(category = factor(category, levels = names(gene_sets)),
+         gene = factor(gene, levels = rev(unique(gene[order(category, -avg_log2FC)])))) |>
+  ggplot(aes(group, gene, fill = avg_log2FC)) +
+  geom_tile() +
+  scale_fill_gradientn(colours = rev(sunflowers), name = "avg log2FC",
+                       limits = c(-z_span, z_span), oob = scales::squish) +
+  facet_grid(category ~ ., scales = "free_y", space = "free_y") +
+  labs(x = NULL, y = NULL, title = "Post-ICI vs treatment-naive",
+       subtitle = "Green = downregulated post-treatment, yellow = upregulated") +
+  theme_sf +
+  theme(axis.text.y = element_text(size = 10, family = "Arial"),
+        strip.text.y = element_text(angle = 0, size = 10))
+heat
+```
+
+# Up/down counts per group
+
+```{r summary-plot}
+de_all |> filter(p_val < 0.05) |>
+  count(group, direction) |>
+  ggplot(aes(group, n, fill = direction)) +
+  geom_col(position = "dodge") +
+  scale_fill_manual(values = c("up_post" = "#F2C230", "down_post" = "#3E5C22")) +
+  labs(title = "Genes with p < 0.05 (uncorrected)", x = NULL, y = "n genes") +
+  theme_sf
+```
+
+# Pseudobulk validation (melanoma cells)
+
+```{r pseudobulk, message=FALSE, warning=FALSE}
+# FindMarkers treats cells as independent units, which inflates significance.
+# Tumor-level pseudobulk is the robust check: one sample per tumor.
+mal <- subset(obj, cell.types == "Mal")
+cm <- as.matrix(GetAssayData(mal, layer = "counts"))
+n_cells <- table(mal$samples)
+tumors <- sort(names(n_cells)[n_cells >= 10])   # drop tumors with very few cells
+pb <- vapply(tumors, function(t) rowSums(cm[, mal$samples == t, drop = FALSE]),
+             numeric(nrow(cm)))
+grp_df <- mal@meta.data |> distinct(samples, treatment.group)
+grp <- factor(grp_df$treatment.group[match(tumors, grp_df$samples)],
+              levels = c("treatment.naive", "post.treatment"))
+design <- model.matrix(~ grp)
+dge <- DGEList(pb)
+keep <- filterByExpr(dge, design) | rownames(dge) %in% gene_list
+dge <- calcNormFactors(dge[keep, , keep.lib.sizes = FALSE])
+table(grp)
+y <- voom(dge, design, plot = FALSE)
+fit <- eBayes(lmFit(y, design))
+tt <- topTable(fit, coef = "grppost.treatment", number = Inf, sort.by = "none")
+pb_res <- as.data.frame(tt[rownames(tt) %in% gene_list, ]) |>
+  tibble::rownames_to_column("gene") |>
+  mutate(p_adj_BH = p.adjust(P.Value, method = "BH"),
+         category = unname(gene_category[gene])) |>
+  arrange(P.Value)
+pb_res |> mutate(across(where(is.numeric), ~ signif(.x, 3)))
+```
+
+# Export tables
+
+```{r export}
+write.csv(de_all, "GSE115978_pre_post_DE_cholesterol_genes.csv", row.names = FALSE)
+write.csv(pb_res, "GSE115978_melanoma_pseudobulk_cholesterol_genes.csv", row.names = FALSE)
+sessionInfo()
+```
