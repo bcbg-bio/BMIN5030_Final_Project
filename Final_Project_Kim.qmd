@@ -1,0 +1,560 @@
+---
+title: Geographic Patterns of Disease Burden and Provider Supply
+subtitle: "County-Level Associations and Spatial Clustering of Diabetes and Dementia Prevalence and Primaryh Care Provider Density"
+author: 'Jeongho "June" Kim'
+format:
+  html:
+    theme: yeti
+    code-fold: true
+    code-tools: true
+    code-summary: "R code"
+    toc: true
+    toc-location: left
+    toc-depth: 2
+    number-sections: true
+    number-depth: 2
+    embed-resources: true
+    fig-format: png
+    fig-width: 8
+    fig-height: 5
+    fig-dpi: 100
+    bibliography: references.bib
+    link-citations: true
+    csl: apa.csl
+editor: visual
+editor_options:
+  chunk_output_type: inline
+execute:
+  warning: false
+  message: false
+---
+
+# Overview
+
+This study examines county-level associations between diabetes and dementia prevalence and primary care provider density, and further investigates how rural-urban composition differs in counties showing geographic clustering of both diabetes and dementia.
+
+# Introduction
+
+Diabetes and dementia are common chronic conditions, and a growing body of evidence suggests that diabetes is associated with an increased risk of developing dementia [@bunn2017; @xue2019]. When these conditions coexist, caring diabetes may become more challenging not only for people living with both conditions but also for their care partners [@bunn2017; @du2020]. For instance, maintaining diabetes self-care, including medication management, dietary management, and blood glucose monitoring, may require additional support as dementia progresses [@bunn2017].
+
+Geographic characteristics may play an important role in caring for these conditions, particularly in relation to the availability of healthcare providers. Primary care providers, including nurse practitioners, play important roles in chronic disease management within communities, yet their geographic distribution varies across rural and urban areas [@zhang2020]. Counties with a high prevalence of both diseases may not necessarily have a correspondingly high supply of primary care providers. Previous research examining the geographic relationship between diabetes prevalence and provider density provides a basis for further investigation [@nguyen2021].
+
+Therefore, this study examines (1) county-level associations and spatial patterns of diabetes and dementia prevalence and primary care provider density and (2) how counties exhibiting spatial clustering of high prevalence of both diseases differ from other counties in terms of provider density and rural/urban composition.
+
+# Methods
+
+This study used publicly available data to examine county-level associations between disease prevalence and primary care provider supply. The 2023 unsmoothed, age-standardized prevalence estimates of diabetes and dementia among Medicare fee-for-service beneficiaries were obtained from the [CMS Mapping Medicare Disparities](https://data.cms.gov/mmd-population/map.html). And the primary care physicians (PCPs), nurse practitioners (NPs), and county populations in 2022-2023 were obtained from [HRSA AHRF](https://data.hrsa.gov/data/download?data=AHRF#AHRF). Given the differences in population size across counties, PCP and NP counts were divided by the total county population and multiplied by 100,000 to calculate provider density. The datasets were merged using county-level FIPS codes after confirming with both CMS and HRSA.
+
+Descriptive statistics were used to examine county characteristics, prevalence summary of both diabetes and dementia, and PCP and NP distribution. Since the distributions of PCP and NP density were right-skewed, Spearman's rank correlation was used. Then, for spatial analysis, this study included the contiguous 48 states and Washington, DC, using the 2025 U.S. Census county boundaries. With Global Moran's I, this study answers whether neighboring counties tended to have similar disease prevalence or provider density. With Local Moran's I, this study answers which counties formed spatial clusters or spatial outliers from their neighbors. The BH correction was used to adjust for multiple testing. Lastly, among the identified clusters, counties with high prevalence of both diabetes and dementia whose neighboring counties also tended to have high prevalence are further examined. We compare the rural and urban composition and provider density of these counties descriptively with those of the other counties included in the spatial analysis.
+
+# Results
+
+## Import and prepare data
+
+```{r}
+#| label: import-data
+#| code-summary: "Import Data"
+#| output: false
+# Set up working directory.
+# setwd("/Users/jeonghokim/Library/CloudStorage/OneDrive-PennO365/1-1/BMIN 5030 Data Science For Biomedical Informatics/BMIN5030_Final_Project")
+
+# Necessary libraries.
+library(tidyverse)
+library(gtsummary)
+library(sf) # sf reads and handles county boundaries.
+library(tigris)
+library(spdep) # spdep identifies neighbors and calculates Moran's I.
+
+# Import diabetes data from Raw Data.
+diabetes <- read.csv("Raw Data/mmd_data_diabetes.csv",
+                     colClasses = c(fips = "character"), # colClasses: Keeps the county identifier as text; other types are automatic.
+                     na.strings = "") # na.strings: Treats an empty cell as a missing value.
+
+# Import dementia data from Raw Data.
+dementia <- read.csv("Raw Data/mmd_data_dementia.csv",
+                     colClasses = c(fips = "character"),
+                     na.strings = "")
+
+# Import AHRF from Raw Data.
+ahrf <- read.csv("Raw Data/AHRF 2023-2024 CSV/ahrf2024_Feb2025.csv",
+                 colClasses = c(fips_st_cnty = "character"),
+                 na.strings = "")
+```
+
+```{r}
+#| label: prepare-data
+#| code-summary: "Prepare and Merge Data"
+#| output: false
+# Format FIPS as five-digit text.
+diabetes$fips <- sprintf("%05d", as.integer(diabetes$fips)) # sprintf(): Formats values in a specific way
+dementia$fips <- sprintf("%05d", as.integer(dementia$fips))
+ahrf$fips <- sprintf("%05d", as.integer(ahrf$fips_st_cnty))
+
+# Keep the matching identifier and prevalence
+diabetes_selected <- diabetes |>
+    select(fips, county, state, urban, analysis_value) |>
+    rename(diabetes_prev_pct = analysis_value)
+
+dementia_selected <- dementia |>
+    select(fips, analysis_value) |>
+    rename(dementia_prev_pct = analysis_value)
+
+providers_selected <- ahrf |>
+    select(fips, phys_nf_prim_care_pc_exc_rsdt_22, np_npi_22, popn_est_22) |>
+    rename(pcp_count_2022_2023 = phys_nf_prim_care_pc_exc_rsdt_22,
+           np_count_2022_2023 = np_npi_22,
+           population_2022_2023 = popn_est_22)
+
+# anyDuplicated(): Returns 0 if no identifier repeats
+anyDuplicated(diabetes$fips)
+anyDuplicated(dementia$fips)
+anyDuplicated(ahrf$fips)
+
+# Identify unmatched FIPS codes among identifiable counties.
+anti_join(diabetes_selected, dementia_selected, by = "fips")
+anti_join(diabetes_selected, providers_selected, by = "fips")
+anti_join(dementia_selected, diabetes_selected, by = "fips")
+anti_join(dementia_selected, providers_selected, by = "fips")
+
+unmatched_fips <- diabetes_selected |>
+  anti_join(providers_selected, by = "fips")
+
+unmatched_fips |>
+  filter(is.na(county)) |>
+  count(substr(fips, 3, 5))
+
+unmatched_fips |>
+  filter(!is.na(county)) |>
+  select(fips, county, state)
+
+# Harmonize historical FIPS codes before data integration
+# This harmonization of FIPS codes is suggested by AI.
+# 36 have unidentified county names and 2 have historical FIPS codes.
+# Verify whether AHRF contains the updated FIPS codes.
+providers_selected |>
+  filter(fips %in% c("02270", "02158", "46113", "46102"))
+
+diabetes_selected <- diabetes_selected |>
+  mutate(fips = recode(fips,
+                       "02270" = "02158",
+                       "46113" = "46102"),
+         county = if_else(fips == "02158", "Kusilvak Census Area", county)
+  )
+
+dementia_selected <- dementia_selected |>
+  mutate(fips = recode(fips,
+                       "02270" = "02158",
+                       "46113" = "46102")
+  )
+
+diabetes_selected |>
+  filter(!is.na(county)) |>
+  anti_join(providers_selected, by = "fips")
+
+# Merge those two
+county_data <- diabetes_selected |>
+  left_join(dementia_selected, by = "fips")
+
+county_data <- county_data |>
+  left_join(providers_selected, by = "fips")
+
+str(county_data)
+
+# Exclude unidentified counties (n=36) and Puerto Rico (n=76)
+county_data <- county_data |>
+  filter(substr(fips, 3, 5) != "990", # substr(): Extracts a specified portion of a character string.
+         state != "PUERTO RICO")
+
+# HCP/county popluation × 100,000: I calculated HCP per 100,000 residents because counties have very different population sizes.
+county_data <- county_data |>
+  mutate(pcp_per_100k = if_else(population_2022_2023 > 0,
+                                pcp_count_2022_2023 / population_2022_2023 * 100000,
+                                NA_real_),
+         np_per_100k = if_else(population_2022_2023 > 0,
+                               np_count_2022_2023 / population_2022_2023 * 100000,
+                               NA_real_)
+        )
+
+head(county_data)
+```
+
+```{r}
+#| label: confirm-data
+#| code-summary: "Confirm Data"
+#| output: false
+# Check the final sample size.
+nrow(county_data)
+
+# Check missing values.
+county_data |>
+  summarise(across(everything(), ~ sum(is.na(.))))
+
+# Examine the distribution and range of the main measures.
+county_data |>
+  select(diabetes_prev_pct, dementia_prev_pct,
+         pcp_per_100k, np_per_100k) |>
+  summary()
+```
+
+## Descriptive analysis
+
+```{r}
+#| label: descriptive-analysis
+#| code-summary: "Descriptive Analysis Code"
+# Descriptive analysis
+table1 <- county_data |>
+  select(urban, diabetes_prev_pct, dementia_prev_pct, pcp_per_100k, np_per_100k) |>
+  tbl_summary(label = list(urban ~ "County Classification",
+                           diabetes_prev_pct ~ "Diabetes prevalence (%), 2023",
+                           dementia_prev_pct ~ "Dementia prevalence (%), 2023",
+                           pcp_per_100k ~ "Primary care physicians per 100,000 residents, 2022",
+                           np_per_100k ~ "Nurse practitioners per 100,000 residents, 2022"),
+              statistic = list(all_continuous() ~ "{median} ({p25}, {p75})",
+                               all_categorical() ~ "{n} ({p}%)"),
+              missing = "ifany") |>
+  modify_header(label ~ "**County Characteristic**") |>
+  bold_labels()
+
+table1
+
+county_data |>
+  select(diabetes_prev_pct, dementia_prev_pct) |>
+  pivot_longer(cols = everything(), names_to = "Condition", values_to = "Prevalence") |>
+  ggplot(aes(x = Condition, y = Prevalence, fill = Condition)) +
+  geom_boxplot() +
+  scale_x_discrete(labels = c(diabetes_prev_pct = "Diabetes", dementia_prev_pct = "Dementia")) +
+  labs(title = "County-Level Diabetes and Dementia Prevalence", x = NULL, y = "Age-standardized prevalence (%)") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+county_data |>
+  select(pcp_per_100k, np_per_100k) |>
+  pivot_longer(cols = everything(), names_to = "Provider", values_to = "Density") |>
+  ggplot(aes(x = Provider, y = Density, fill = Provider)) +
+  geom_boxplot() +
+  scale_x_discrete(labels = c(pcp_per_100k = "Primary care physicians",
+                              np_per_100k = "Nurse practitioners")) +
+  labs(title = "County-Level Healthcare Provider Supply", x = NULL, y = "Providers per 100,000 residents") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+## Associations
+
+Since pcp and np density shows right-skewed values, Spearman's rank correlation is used to assess associations between disease prevalence and provider density, instead of Pearson's correlation.
+
+```{r}
+#| label: association-table
+#| code-summary: "Association Code"
+association_results <- tibble(
+  Association = c("Diabetes - PCP density",
+                  "Diabetes - NP density",
+                  "Dementia - PCP density",
+                  "Dementia - NP density"),
+  Counties = nrow(county_data),
+  Rho = c(cor(county_data$diabetes_prev_pct, county_data$pcp_per_100k, method = "spearman", use = "complete.obs"),
+          cor(county_data$diabetes_prev_pct, county_data$np_per_100k, method = "spearman", use = "complete.obs"),
+          cor(county_data$dementia_prev_pct, county_data$pcp_per_100k, method = "spearman", use = "complete.obs"),
+          cor(county_data$dementia_prev_pct, county_data$np_per_100k, method = "spearman", use = "complete.obs"))
+) |>
+  mutate(Rho = round(Rho, 3))
+```
+
+Diabetes and dementia prevalence has a negative assocaition with PCP density (rho = `r association_results$Rho[1]`) and (rho = `r association_results$Rho[3]`), while diabetes and dementia prevalence has a positive association with PCP density (rho = `r association_results$Rho[2]`) and (rho = `r association_results$Rho[4]`)
+
+```{r}
+#| label: association-plots
+#| code-summary: "Association Plot Code"
+# The code in this R chunk is AI-written.
+association_plot_data <- county_data |>
+  select(fips, diabetes_prev_pct, dementia_prev_pct, pcp_per_100k, np_per_100k) |>
+  pivot_longer(c(diabetes_prev_pct, dementia_prev_pct),
+               names_to = "Condition", values_to = "Prevalence") |>
+  pivot_longer(c(pcp_per_100k, np_per_100k),
+               names_to = "Provider", values_to = "Density") |>
+  mutate(Condition = recode(Condition, diabetes_prev_pct = "Diabetes",
+                           dementia_prev_pct = "Dementia"),
+         Provider = recode(Provider, pcp_per_100k = "PCP density", np_per_100k = "NP density"),
+         Condition = factor(Condition, levels = c("Diabetes", "Dementia")),
+         Provider = factor(Provider, levels = c("PCP density", "NP density")))
+         
+ggplot(association_plot_data, aes(Prevalence, Density)) +
+  geom_point(alpha = 0.2, size = 0.7, color = "#24658A") +
+  facet_grid(Provider ~ Condition, scales = "free") +
+  labs(x = "Age-standardized disease prevalence (%), 2023",
+       y = "Providers per 100,000 residents, 2022") +
+  theme_minimal()
+```
+
+## Geographic data prep
+
+The spatial sections use the contiguous 48 states and DC so the maps and tests refer the same region. Alaska and Hawaii remain in the earlier descriptive/association sections while a county without a matching boundary is not used for further investigation.
+
+```{r}
+#| label: prepare-spatial-data
+#| code-summary: "Prepare Spatial Data"
+#| output: false
+# Download and import Census county boundary data.
+county_shapes <- st_read("Raw Data/cb_2025_us_county_500k/", quiet = TRUE)
+
+map_data <- county_shapes |>
+  filter(!STATEFP %in% c("02", "15", "60", "64", "66", "68", "69", "70", "72", "74", "78")) |>
+  left_join(county_data, by = c("GEOID" = "fips")) |>
+  st_transform(5070) # st_transform(): Changes the map projection
+# 5070 is an equal-area projection for the US.
+# https://www.census.gov/library/reference/code-lists/ansi.2010.html
+
+# Join my county_data using FIPS
+spatial_data <- map_data |>
+  filter(!is.na(diabetes_prev_pct),
+         !is.na(dementia_prev_pct),
+         !is.na(pcp_per_100k),
+         !is.na(np_per_100k)) |>
+  arrange(GEOID)
+
+# Identify neighboring counties
+neighbors <- poly2nb(spatial_data, queen = TRUE)
+# poly2nb(): Create a list of neighbors for each county.
+# queen = TRUE: Counties are neighbors if they share an edge or a point.
+
+# Remove counties without a touching neighbor from the spatial tests.
+# card(): Count each county's neighbors.
+# These counties remain visible in map_data.
+spatial_data <- spatial_data |>
+  filter(card(neighbors) > 0)
+
+# Rebuild the neighbor list after removing those counties.
+neighbors <- poly2nb(spatial_data, queen = TRUE)
+
+# Create row-standardized spatial weights, leeting us calculate the average value among its neighbors.
+weights <- nb2listw(neighbors, style = "W", zero.policy = TRUE)
+# nb2listw(): Converts the neighbor list into spatial weights.
+# style = "W": Each county's neighbor weights sum to one.
+# zero.policy = TRUE: Allows counties without any neighbors to remain in the analysis by assigning them a spatial lag of zero.
+```
+
+## Geographic maps
+
+```{r}
+#| label: geographic-maps
+#| code-summary: "Geographic Map Code"
+# Diabetes prevalence.
+ggplot(map_data) +
+  geom_sf(aes(fill = diabetes_prev_pct), color = NA) + # geom_sf(): Draws county boundaries and fills them using the chosen variable.
+  scale_fill_viridis_c(name = "Prevalence (%)", na.value = "grey85") + # scale_fill_viridis_c(): Gives numeric values a continuous color scale.
+  labs(title = "Diabetes Prevalence",
+       subtitle = "Age-standardized Medicare FFS prevalence, 2023") +
+  # Remove coordinate labels and unnecessary background elements.
+  coord_sf(datum = NA) +
+  theme_void() +
+  theme(legend.position = "bottom")
+
+# Dementia prevalence.
+ggplot(map_data) +
+  geom_sf(aes(fill = dementia_prev_pct), color = NA) +
+  scale_fill_viridis_c(name = "Prevalence (%)", na.value = "grey85") +
+  labs(title = "Dementia Prevalence",
+       subtitle = "Age-standardized Medicare FFS prevalence, 2023") +
+  coord_sf(datum = NA) +
+  theme_void() +
+  theme(legend.position = "bottom")
+
+# Primary care physician density.
+ggplot(map_data) +
+  geom_sf(aes(fill = pcp_per_100k), color = NA) +
+  scale_fill_viridis_c(name = "PCPs per 100,000", na.value = "grey85") +
+  labs(title = "Primary Care Physician Density",
+       subtitle = "Providers per 100,000 residents, 2022") +
+  coord_sf(datum = NA) +
+  theme_void() +
+  theme(legend.position = "bottom")
+
+# Nurse practitioner density.
+ggplot(map_data) +
+  geom_sf(aes(fill = np_per_100k), color = NA) +
+  scale_fill_viridis_c(name = "NPs per 100,000", na.value = "grey85") +
+  labs(title = "Nurse Practitioner Density",
+       subtitle = "Providers per 100,000 residents, 2022") +
+  coord_sf(datum = NA) +
+  theme_void() +
+  theme(legend.position = "bottom")
+```
+
+## Global Moran's I
+
+Global Moran's I asks whether neighboring counties tend to have similar values. They show neighboring tendency respectively, not testing the disease-provider association. A positive Moran's I indicates that similar values tend to occur near one another.
+
+The bigger Moran's I, the more similar?
+
+```{r}
+#| label: global_moran
+#| code-summary: "Global Moran I Code"
+# moran.test(): Tests spatial autocorrelation for one variable
+global_diabetes <- moran.test(spatial_data$diabetes_prev_pct, weights, alternative = "greater", zero.policy = TRUE)
+global_dementia <- moran.test(spatial_data$dementia_prev_pct, weights, alternative = "greater", zero.policy = TRUE)
+global_pcp <- moran.test(spatial_data$pcp_per_100k, weights, alternative = "greater", zero.policy = TRUE)
+global_np <- moran.test(spatial_data$np_per_100k, weights, alternative = "greater", zero.policy = TRUE)
+
+global_results <- tibble(
+  Measure = c("Diabetes Prevalence",
+              "Dementia Prevalence",
+              "PCP Density",
+              "NP Density"),
+  Global_Moran_I = round(c(global_diabetes$estimate[1],
+                           global_dementia$estimate[1],
+                           global_pcp$estimate[1],
+                           global_np$estimate[1]), 3),
+  P_value = format.pval(c(global_diabetes$p.value,
+                          global_dementia$p.value,
+                          global_pcp$p.value,
+                          global_np$p.value), digits = 3, eps = 0.001)
+)
+
+global_results
+
+# Visualize the global Moran's I values
+ggplot(global_results, aes(x = Measure, y = Global_Moran_I)) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  labs(title = "Global Moran's I", x = NULL, y = "Moran's I") +
+  theme_minimal()
+```
+
+## Local Moran's I
+
+Local Moran's I identifies individual counties with supported clusters or spatial outlier patterns.
+
+"High" and "Low" refer to values above or below the mean of the counties in spatial_data.
+
+- High-High: A high-value county near high-value neighbors.
+
+- Low-Low: A low-value county near low-value neighbors.
+
+- High-Low: A high-value county near low-value neighbors.
+
+- Low-High: A low-value county near high-value neighbors.
+
+```{r}
+#| label: local-moran
+#| code-summary: "Local Moran I Code"
+
+variables <- c("diabetes_prev_pct", "dementia_prev_pct", "pcp_per_100k", "np_per_100k")
+
+# Calculate local moran's I for all 4 variables and store the result in a name list
+local_results <- lapply(variables, function(v) {
+  localmoran(spatial_data[[v]], weights, alternative = "two.sided", zero.policy = TRUE)
+}) # localmoran(): Calculate a local statistic and p-value for each county.
+names(local_results) <- variables # Name the results so we can identify each variable's output.
+
+# Classify each county into a LISA (Local Indicators of Spatial Association) category
+classify_lisa <- function(variable, result) {
+  x <- spatial_data[[variable]] # Extract the variable being examined.
+  z <- as.numeric(scale(x)) # scale(): Tell values relative to their mean and sd. Positive z means above mean; negative z means below the mean
+  lag_z <- lag.listw(weights, z, zero.policy = TRUE)
+  p <- result[, "Pr(z != E(Ii))"] # Extract each county's two-sided local p-value.
+  p_adj <- p.adjust(p, method = "BH") # p.adjust(): Adjusts for testing many counties
+  case_when(is.na(p_adj) ~ "Not Tested",
+            p_adj >= 0.05 ~ "Not Significant",
+            z > 0 & lag_z > 0 ~ "High-High",
+            z < 0 & lag_z < 0 ~ "Low-Low",
+            z > 0 & lag_z < 0 ~ "High-Low",
+            z < 0 & lag_z > 0 ~ "Low-High",
+            TRUE ~ "Not Significant")
+}
+
+# Repeat classification for each variable.
+for (v in variables) {
+  spatial_data[[paste0(v, "_cluster")]] <-
+    classify_lisa(v, local_results[[v]])
+}
+
+# Add the classification to all map boundaries.
+lisa_data <- map_data |>
+  left_join(spatial_data |>
+              st_drop_geometry() |>
+                select(GEOID, ends_with("_cluster")), by = "GEOID") |>
+  mutate(diabetes_prev_pct_cluster = replace_na(diabetes_prev_pct_cluster, "Not Tested"),
+         dementia_prev_pct_cluster = replace_na(dementia_prev_pct_cluster, "Not Tested"),
+         pcp_per_100k_cluster = replace_na(pcp_per_100k_cluster, "Not Tested"),
+         np_per_100k_cluster = replace_na(np_per_100k_cluster, "Not Tested"))
+
+# Use consistent colors across all four maps.
+lisa_colors <- c("High-High" = "red",
+                 "Low-Low" = "blue",
+                 "High-Low" = "orange",
+                 "Low-High" = "lightblue",
+                 "Not significant" = "grey85",
+                 "Not tested" = "grey50")
+
+# Create a common map style
+lisa_map <- ggplot(lisa_data) +
+  scale_fill_manual(values = lisa_colors, name = "Local pattern") +
+  coord_sf(datum = NA) +
+  theme_void() +
+  theme(legend.position = "bottom")
+
+# Visualize them.
+lisa_map +
+  geom_sf(aes(fill = diabetes_prev_pct_cluster), color = NA) +
+  labs(title = "Local Moran's I: Diabetes Prevalence", subtitle = "BH-adjusted p < 0.05")
+
+lisa_map +
+  geom_sf(aes(fill = dementia_prev_pct_cluster), color = NA) +
+  labs(title = "Local Moran's I: Dementia Prevalence", subtitle = "BH-adjusted p < 0.05")
+
+lisa_map +
+  geom_sf(aes(fill = pcp_per_100k_cluster), color = NA) +
+  labs(title = "Local Moran's I: PCP Density", subtitle = "BH-adjusted p < 0.05")
+
+lisa_map +
+  geom_sf(aes(fill = np_per_100k_cluster), color = NA) +
+  labs(title = "Local Moran's I: NP Density", subtitle = "BH-adjusted p < 0.05")
+```
+
+## High-High clusters in both diseases
+
+```{r}
+#| label: high-high clusters
+#| code-summary: "Examining Code"
+# High-High clusters in both diseases
+comparison_data <- spatial_data |>
+  mutate(both_high = diabetes_prev_pct_cluster == "High-High" & dementia_prev_pct_cluster == "High-High",
+         burden_group = if_else(both_high, "Both diseases High-High", "Other tested counties"))
+
+high_burden <- comparison_data |>
+  filter(both_high)
+
+nrow(high_burden)
+
+# Compare rural/urban composition and provider density
+comparison_table <- comparison_data |>
+  st_drop_geometry() |> # Remove geographic polygons before creating the summary table.
+  select(burden_group, urban, pcp_per_100k, np_per_100k) |>
+  tbl_summary(by = burden_group,
+              label = list(urban ~ "County Classification",
+                           pcp_per_100k ~ "PCPs per 100,000 Residents",
+                           np_per_100k ~ "NPs per 100,000 Residents"),
+              statistic = list(all_continuous() ~ "{median} ({p25}, {p75})",
+                              all_categorical() ~ "{n} ({p}%)"),
+              missing = "ifany") |>
+  modify_header(label ~ "**County Characteristic**") |>
+  bold_labels()
+comparison_table
+
+# Visualize it
+ggplot() +
+  geom_sf(data = map_data, fill = "grey90", color = NA) +
+  geom_sf(data = high_burden, aes(fill = urban), color = NA) +
+  scale_fill_manual(values = c("Rural" = "orange", "Urban" = "steelblue"),
+                    name = "County Classification") +
+  labs(title = "Counties in Both Disease High-High Clusters",
+       subtitle = "Diabetes and dementia: BH-adjusted local p < 0.05",
+       caption = "Gray: other counties, including counties not spatially tested.") +
+  coord_sf(datum = NA) +
+  theme_void() +
+  theme(legend.position = "bottom")
+```
+
+# Conclusion
+
+# Reference
