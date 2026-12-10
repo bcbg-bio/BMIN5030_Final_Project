@@ -8,7 +8,9 @@ Data were obtained from a de-identified registry developed for a quality improve
 
 ├──   README.md                    # Project overview and documentation
 
-├──    final_project_template.qmd   # Quarto file containing data processing, analysis, and visualization code
+├──    final_project_juan.qmd   # Quarto file containing data processing, analysis, and visualization code
+
+├──    final_project_juan.html   # html file rendered from qmd file
 
 └── figures/                     # Maps and visualizations generated from the analysis
 
@@ -28,7 +30,11 @@ White patients had significantly lower odds of PD-switch than Black patients (aO
 Age, sex, employment status, prior nephrology care, nephrologist, and neighborhood income were not significantly associated with modality pathway.
 
 # Conclusion
-Among PD patients at the University of Pennsylvania, racial disparities were observed in dialysis initiation pathway. Black patients were more likely to transition from hemodialysis to PD, while White patients were more likely to start directly with PD, suggesting opportunities for targeted interventions to improve equitable access to PD-first care.
+Among 87 PD patients at the University of Pennsylvania, race was the only independent predictor of dialysis initiation pathway after multivariable adjustment. White patients had approximately 83% lower odds of PD-switch compared with Black patients (aOR 0.17, 95% CI 0.03-0.76; p=0.031).
+
+However, race should not be interpreted as a causal biological predictor of dialysis initiation pathway. The observed association may reflect unmeasured structural, socioeconomic, and healthcare access factors.
+
+Future quality improvement efforts should focus on identifying and addressing barriers to PD-first initiation among Black patients, including earlier CKD education, timely PD access placement, and targeted outreach before dialysis initiation.
 
 # Data Availability
 
