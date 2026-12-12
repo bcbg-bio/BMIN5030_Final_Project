@@ -1,9 +1,14 @@
 .Rproj.user
+.Ruserdata
 .Rhistory
 .RData
 .RDataTmp
 .Ruserdata
 BMIN503_Final_Project.Rproj
+.quarto/
+*_files/
 flat_data_files/
-data/
-*.zip
+aav_outputs/*.json
+aav_outputs/*_tmp*
+aav_outputs/cohort_validation_comparison.csv
+aav_outputs/cohort_review_prioritized.csv
