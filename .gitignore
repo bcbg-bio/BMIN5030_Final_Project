@@ -7,6 +7,7 @@
 BMIN503_Final_Project.Rproj
 .quarto/
 *_files/
+data/
 flat_data_files/
 aav_outputs/*.json
 aav_outputs/*_tmp*
