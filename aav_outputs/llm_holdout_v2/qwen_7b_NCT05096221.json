@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT05096221",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 17.0849,
+  "prompt_tokens": 666,
+  "output_tokens": 70,
+  "raw_response": "{\n  \"restriction\": \"Yes\",\n  \"serotypes\": [\"rAAVrh74\"],\n  \"thresholds\": [\"are not elevated as per protocol-specified requirements\"],\n  \"assays\": [],\n  \"evidence\": [\"rAAVrh74 antibody titers are not elevated as per protocol-specified requirements.\"]\n}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "rAAVrh74",
+  "thresholds": "are not elevated as per protocol-specified requirements",
+  "assays": "Not stated",
+  "evidence": "rAAVrh74 antibody titers are not elevated as per protocol-specified requirements.",
+  "evidence_exact": true,
+  "error": null
+}

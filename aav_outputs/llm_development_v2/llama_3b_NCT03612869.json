@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT03612869",
+  "model": "llama_3b",
+  "model_id": "llama3.2:3b",
+  "seconds": 3.0635,
+  "prompt_tokens": 626,
+  "output_tokens": 33,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[],\"thresholds\":[],\"assays\":[],\"evidence\":[\"Participation in another gene or cell therapy clinical trial.\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "Not stated",
+  "thresholds": "Not stated",
+  "assays": "Not stated",
+  "evidence": "Participation in another gene or cell therapy clinical trial.",
+  "evidence_exact": true,
+  "error": null
+}

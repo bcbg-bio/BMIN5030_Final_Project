@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT06332807",
+  "model": "llama_3b",
+  "model_id": "llama3.2:3b",
+  "seconds": 10.4948,
+  "prompt_tokens": 1890,
+  "output_tokens": 40,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"AAV8\"],\"thresholds\":[\"> 1:40\"],\"assays\":[],\"evidence\":[\"Presence of anti-AAV8 neutralizing antibodies\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV8",
+  "thresholds": "> 1:40",
+  "assays": "Not stated",
+  "evidence": "Presence of anti-AAV8 neutralizing antibodies",
+  "evidence_exact": true,
+  "error": null
+}

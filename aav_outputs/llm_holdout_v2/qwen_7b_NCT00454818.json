@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT00454818",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 24.7615,
+  "prompt_tokens": 1419,
+  "output_tokens": 75,
+  "raw_response": "{\n  \"restriction\": \"Yes\",\n  \"serotypes\": [\"AAV1\"],\n  \"thresholds\": [\">=1:2\"],\n  \"assays\": [\"neutralizing anti-AAV1 antibodies\"],\n  \"evidence\": [\"Presence of neutralizing anti-AAV1 antibodies at titer ≥1:2 within 3 months of screening\"]\n}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV1",
+  "thresholds": ">=1:2",
+  "assays": "neutralizing anti-AAV1 antibodies",
+  "evidence": "Presence of neutralizing anti-AAV1 antibodies at titer ≥1:2 within 3 months of screening",
+  "evidence_exact": true,
+  "error": null
+}

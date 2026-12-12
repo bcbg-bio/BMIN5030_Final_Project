@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT03306277",
+  "model": "llama_3b",
+  "model_id": "llama3.2:3b",
+  "seconds": 11.094,
+  "prompt_tokens": 1571,
+  "output_tokens": 75,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"AAV9\"],\"thresholds\":[\"> 1:50\"],\"assays\":[],\"evidence\":[\"Anti-adeno-associated virus serotype 9 (AAV9) antibody titer > 1:50 as determined by Enzyme-linked Immunosorbent Assay (ELISA) binding immunoassay.\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV9",
+  "thresholds": "> 1:50",
+  "assays": "Not stated",
+  "evidence": "Anti-adeno-associated virus serotype 9 (AAV9) antibody titer > 1:50 as determined by Enzyme-linked Immunosorbent Assay (ELISA) binding immunoassay.",
+  "evidence_exact": true,
+  "error": null
+}

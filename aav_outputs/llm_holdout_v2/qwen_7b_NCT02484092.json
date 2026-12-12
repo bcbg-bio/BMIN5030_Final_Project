@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT02484092",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 11.3481,
+  "prompt_tokens": 711,
+  "output_tokens": 48,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"AAV-Spark100\"],\"thresholds\":[],\"assays\":[],\"evidence\":[\"Neutralizing antibodies reactive with AAV-Spark100 above and/or below a defined titre\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV-Spark100",
+  "thresholds": "Not stated",
+  "assays": "Not stated",
+  "evidence": "Neutralizing antibodies reactive with AAV-Spark100 above and/or below a defined titre",
+  "evidence_exact": true,
+  "error": null
+}

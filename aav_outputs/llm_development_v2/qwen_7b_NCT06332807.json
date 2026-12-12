@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT06332807",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 25.6318,
+  "prompt_tokens": 1939,
+  "output_tokens": 58,
+  "raw_response": "{\n  \"restriction\": \"Yes\",\n  \"serotypes\": [\"AAV8\"],\n  \"thresholds\": [\"Presence of anti-AAV8 neutralizing antibodies\"],\n  \"assays\": [],\n  \"evidence\": [\"Presence of anti-AAV8 neutralizing antibodies\"]\n}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV8",
+  "thresholds": "Presence of anti-AAV8 neutralizing antibodies",
+  "assays": "Not stated",
+  "evidence": "Presence of anti-AAV8 neutralizing antibodies",
+  "evidence_exact": true,
+  "error": null
+}

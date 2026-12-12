@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT05972629",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 14.8365,
+  "prompt_tokens": 1053,
+  "output_tokens": 43,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"SNY001\"],\"thresholds\":[],\"assays\":[],\"evidence\":[\"Presence of neutralizing antibodies against the AAV SNY001 capsid\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "SNY001",
+  "thresholds": "Not stated",
+  "assays": "Not stated",
+  "evidence": "Presence of neutralizing antibodies against the AAV SNY001 capsid",
+  "evidence_exact": true,
+  "error": null
+}

@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT07566429",
+  "model": "llama_3b",
+  "model_id": "llama3.2:3b",
+  "seconds": 6.7365,
+  "prompt_tokens": 717,
+  "output_tokens": 47,
+  "raw_response": "{\"restriction\":\"No\",\"serotypes\":[],\"thresholds\":[],\"assays\":[],\"evidence\":[\"* Known history or current evidence of medical, genetic, or neurological conditions that may provide an alternative to idiopathic PD diagnosis\"]}",
+  "status": "error",
+  "restriction": null,
+  "serotypes": null,
+  "thresholds": null,
+  "assays": null,
+  "evidence": null,
+  "evidence_exact": null,
+  "error": "all(lengths(x[fields]) == 0) is not TRUE"
+}

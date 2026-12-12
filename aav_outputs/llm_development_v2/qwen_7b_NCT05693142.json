@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT05693142",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 30.8045,
+  "prompt_tokens": 1933,
+  "output_tokens": 75,
+  "raw_response": "{\n  \"restriction\": \"Yes\",\n  \"serotypes\": [\"AAV8\"],\n  \"thresholds\": [\"> 1:50\"],\n  \"assays\": [\"total binding antibodies in serum\"],\n  \"evidence\": [\"Participant has detectable titer of >1:50 for AAV8 total binding antibodies in serum at screening.\"]\n}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV8",
+  "thresholds": "> 1:50",
+  "assays": "total binding antibodies in serum",
+  "evidence": "Participant has detectable titer of >1:50 for AAV8 total binding antibodies in serum at screening.",
+  "evidence_exact": true,
+  "error": null
+}

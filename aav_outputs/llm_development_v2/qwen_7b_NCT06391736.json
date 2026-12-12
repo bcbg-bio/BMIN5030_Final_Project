@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT06391736",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 20.2321,
+  "prompt_tokens": 780,
+  "output_tokens": 50,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"AAV9\"],\"thresholds\":[\"≥ 1:100\"],\"assays\":[],\"evidence\":[\"Patient who has AAV9 neutralizing antibody titer ≥ 1:100\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV9",
+  "thresholds": "≥ 1:100",
+  "assays": "Not stated",
+  "evidence": "Patient who has AAV9 neutralizing antibody titer ≥ 1:100",
+  "evidence_exact": true,
+  "error": null
+}

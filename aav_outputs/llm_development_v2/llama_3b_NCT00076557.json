@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT00076557",
+  "model": "llama_3b",
+  "model_id": "llama3.2:3b",
+  "seconds": 50.8063,
+  "prompt_tokens": 611,
+  "output_tokens": 768,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"AAV9\",\"AAV10\",\"AAV11\",\"AAV12\",\"AAV2\",\"AAV3\",\"AAV4\",\"AAV5\",\"AAV6\",\"AAV7\",\"AAV8\",\"AAV9\",\"AAV10\",\"AAV11\",\"AAV12\",\"AAV2\",\"AAV3\",\"AAV4\",\"AAV5\",\"AAV6\",\"AAV7\",\"AAV8\",\"AAV9\",\"AAV10\",\"AAV11\",\"AAV12\",\"AAV1\",\"AAV13\",\"AAV14\",\"AAV15\",\"AAV16\",\"AAV17\",\"AAV18\",\"AAV19\",\"AAV20\",\"AAV21\",\"AAV22\",\"AAV23\",\"AAV24\",\"AAV25\",\"AAV26\",\"AAV27\",\"AAV28\",\"AAV29\",\"AAV30\",\"AAV31\",\"AAV32\",\"AAV33\",\"AAV34\",\"AAV35\",\"AAV36\",\"AAV37\",\"AAV38\",\"AAV39\",\"AAV40\",\"AAV41\",\"AAV42\",\"AAV43\",\"AAV44\",\"AAV45\",\"AAV46\",\"AAV47\",\"AAV48\",\"AAV49\",\"AAV50\",\"AAV51\",\"AAV52\",\"AAV53\",\"AAV54\",\"AAV55\",\"AAV56\",\"AAV57\",\"AAV58\",\"AAV59\",\"AAV60\",\"AAV61\",\"AAV62\",\"AAV63\",\"AAV64\",\"AAV65\",\"AAV66\",\"AAV67\",\"AAV68\",\"AAV69\",\"AAV70\",\"AAV71\",\"AAV72\",\"AAV73\",\"AAV74\",\"AAV75\",\"AAV76\",\"AAV77\",\"AAV78\",\"AAV79\",\"AAV80\",\"AAV81\",\"AAV82\",\"AAV83\",\"AAV84\",\"AAV85\",\"AAV86\",\"AAV87\",\"AAV88\",\"AAV89\",\"AAV90\",\"AAV91\",\"AAV92\",\"AAV93\",\"AAV94\",\"AAV95\",\"AAV96\",\"AAV97\",\"AAV98\",\"AAV99\",\"AAV100\",\"AAV101\",\"AAV102\",\"AAV103\",\"AAV104\",\"AAV105\",\"AAV106\",\"AAV107\",\"AAV108\",\"AAV109\",\"AAV110\",\"AAV111\",\"AAV112\",\"AAV113\",\"AAV114\",\"AAV115\",\"AAV116\",\"AAV117\",\"AAV118\",\"AAV119\",\"AAV120\",\"AAV121\",\"AAV122\",\"AAV123\",\"AAV124\",\"AAV125\",\"AAV126\",\"AAV127\",\"AAV128\",\"AAV129\",\"AAV130\",\"AAV131\",\"AAV132\",\"AAV133\",\"AAV134\",\"AAV135\",\"AAV136\",\"AAV137\",\"AAV138\",\"AAV139\",\"AAV140\",\"AAV141\",\"AAV142\",\"AAV143\",\"AAV144\",\"AAV145\",\"AAV146\",\"AAV147\",\"AAV148\",\"AAV149\",\"AAV150\",\"AAV151\",\"AAV152\",\"AAV153\",\"AAV154\",\"AAV155\",\"AAV156\",\"AAV157\",\"AAV158\",\"AAV159\",\"AAV160\",\"AAV161\",\"AAV162\",\"AAV163\",\"AAV164\",\"AAV165\",\"AAV166\",\"AAV167\",\"AAV168\",\"AAV169\",\"AAV170\",\"AAV171\",\"AAV172\",\"AAV173\",\"AAV174\",\"AAV175\",\"",
+  "status": "error",
+  "restriction": null,
+  "serotypes": null,
+  "thresholds": null,
+  "assays": null,
+  "evidence": null,
+  "evidence_exact": null,
+  "error": "Generation did not finish normally: length"
+}

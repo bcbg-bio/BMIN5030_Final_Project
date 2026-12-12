@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT02725580",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 17.9163,
+  "prompt_tokens": 1071,
+  "output_tokens": 80,
+  "raw_response": "{\n  \"restriction\": \"Yes\",\n  \"serotypes\": [\"AAV9\"],\n  \"thresholds\": [\"> 1:50\"],\n  \"assays\": [\"enzyme-linked immunosorbent assay\"],\n  \"evidence\": [\"10. Anti-AAV9 antibody titers > 1:50 as determined by enzyme-linked immunosorbent assay\"]\n}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV9",
+  "thresholds": "> 1:50",
+  "assays": "enzyme-linked immunosorbent assay",
+  "evidence": "10. Anti-AAV9 antibody titers > 1:50 as determined by enzyme-linked immunosorbent assay",
+  "evidence_exact": true,
+  "error": null
+}

@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT02651675",
+  "model": "llama_3b",
+  "model_id": "llama3.2:3b",
+  "seconds": 4.3419,
+  "prompt_tokens": 694,
+  "output_tokens": 45,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"AAV8\"],\"thresholds\":[\"> ≤ 1:10\"],\"assays\":[],\"evidence\":[\"Baseline serum AAV8 NAb titer ≤ 1:10\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV8",
+  "thresholds": "> ≤ 1:10",
+  "assays": "Not stated",
+  "evidence": "Baseline serum AAV8 NAb titer ≤ 1:10",
+  "evidence_exact": false,
+  "error": null
+}

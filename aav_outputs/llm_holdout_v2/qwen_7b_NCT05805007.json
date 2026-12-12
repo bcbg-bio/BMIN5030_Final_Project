@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT05805007",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 17.977,
+  "prompt_tokens": 1197,
+  "output_tokens": 53,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"rAAV\"],\"thresholds\":[\"> 1:1000\"],\"assays\":[],\"evidence\":[\"Neutralizing antibodies to rAAV> 1:1000 by immunologic test;\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "rAAV",
+  "thresholds": "> 1:1000",
+  "assays": "Not stated",
+  "evidence": "Neutralizing antibodies to rAAV> 1:1000 by immunologic test;",
+  "evidence_exact": true,
+  "error": null
+}

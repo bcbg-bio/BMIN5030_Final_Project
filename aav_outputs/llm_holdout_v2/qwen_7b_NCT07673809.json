@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT07673809",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 17.5572,
+  "prompt_tokens": 1350,
+  "output_tokens": 56,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"AAV9\"],\"thresholds\":[\"≤1:50\"],\"assays\":[\"ELISA\"],\"evidence\":[\"5. Binding antibody titer to AAV9 ≤1:50 \\\\\\\\[method: ELISA\\\\\\\"]\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV9",
+  "thresholds": "≤1:50",
+  "assays": "ELISA",
+  "evidence": "5. Binding antibody titer to AAV9 ≤1:50 \\\\[method: ELISA\\\"]",
+  "evidence_exact": false,
+  "error": null
+}

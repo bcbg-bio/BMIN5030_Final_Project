@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT05832684",
+  "model": "llama_3b",
+  "model_id": "llama3.2:3b",
+  "seconds": 7.5286,
+  "prompt_tokens": 1142,
+  "output_tokens": 51,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"AAV8\"],\"thresholds\":[\"> 1:1000\"],\"assays\":[],\"evidence\":[\"Patients with rAAV8 neutralizing antibody titer ≥ 1:1000;\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV8",
+  "thresholds": "> 1:1000",
+  "assays": "Not stated",
+  "evidence": "Patients with rAAV8 neutralizing antibody titer ≥ 1:1000;",
+  "evidence_exact": true,
+  "error": null
+}

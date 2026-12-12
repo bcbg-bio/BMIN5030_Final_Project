@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT02710500",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 13.5621,
+  "prompt_tokens": 826,
+  "output_tokens": 71,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"AAVrh74\",\"AAV8\"],\"thresholds\":[\"> 1:50\"],\"assays\":[\"ELISA immunoassay\"],\"evidence\":[\"AAVrh74 or AAV8 binding antibody titers > 1:50 as determined by ELISA immunoassay\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAVrh74; AAV8",
+  "thresholds": "> 1:50",
+  "assays": "ELISA immunoassay",
+  "evidence": "AAVrh74 or AAV8 binding antibody titers > 1:50 as determined by ELISA immunoassay",
+  "evidence_exact": true,
+  "error": null
+}

@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT03306277",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 36.661,
+  "prompt_tokens": 1586,
+  "output_tokens": 173,
+  "raw_response": "{\n  \"restriction\": \"Yes\",\n  \"serotypes\": [\"AAV9\"],\n  \"thresholds\": [\"> 1:50\"],\n  \"assays\": [\"Enzyme-linked Immunosorbent Assay (ELISA binding immunoassay)\"],\n  \"evidence\": [\"* Anti-adeno-associated virus serotype 9 (AAV9) antibody titer > 1:50 as determined by Enzyme-linked Immunosorbent Assay (ELISA) binding immunoassay. Should a potential participant demonstrate Anti-AAV9 antibody titer > 1:50, he or she may receive retesting within 30 days of the screening period and will be eligible to participate if the Anti-AAV9 antibody titer upon retesting is ≤ 1:50\"]\n}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV9",
+  "thresholds": "> 1:50",
+  "assays": "Enzyme-linked Immunosorbent Assay (ELISA binding immunoassay)",
+  "evidence": "* Anti-adeno-associated virus serotype 9 (AAV9) antibody titer > 1:50 as determined by Enzyme-linked Immunosorbent Assay (ELISA) binding immunoassay. Should a potential participant demonstrate Anti-AAV9 antibody titer > 1:50, he or she may receive retesting within 30 days of the screening period and will be eligible to participate if the Anti-AAV9 antibody titer upon retesting is ≤ 1:50",
+  "evidence_exact": true,
+  "error": null
+}

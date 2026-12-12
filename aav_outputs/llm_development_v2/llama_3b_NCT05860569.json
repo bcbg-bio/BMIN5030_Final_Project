@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT05860569",
+  "model": "llama_3b",
+  "model_id": "llama3.2:3b",
+  "seconds": 7.0946,
+  "prompt_tokens": 1413,
+  "output_tokens": 31,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"AAV5\"],\"thresholds\":[\"> 1:100\"],\"assays\":[],\"evidence\":[]}",
+  "status": "error",
+  "restriction": null,
+  "serotypes": null,
+  "thresholds": null,
+  "assays": null,
+  "evidence": null,
+  "evidence_exact": null,
+  "error": "length(x$evidence) > 0 is not TRUE"
+}

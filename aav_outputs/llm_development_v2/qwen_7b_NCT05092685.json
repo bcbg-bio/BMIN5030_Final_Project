@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT05092685",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 17.2107,
+  "prompt_tokens": 1139,
+  "output_tokens": 71,
+  "raw_response": "{\n  \"restriction\": \"Yes\",\n  \"serotypes\": [\"AAV-LK03\"],\n  \"thresholds\": [\">1:5 serum dilution\"],\n  \"assays\": [],\n  \"evidence\": [\"Titres of the neutralising antibodies against AAV-LK03 >1:5 serum dilution.\"]\n}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV-LK03",
+  "thresholds": ">1:5 serum dilution",
+  "assays": "Not stated",
+  "evidence": "Titres of the neutralising antibodies against AAV-LK03 >1:5 serum dilution.",
+  "evidence_exact": true,
+  "error": null
+}

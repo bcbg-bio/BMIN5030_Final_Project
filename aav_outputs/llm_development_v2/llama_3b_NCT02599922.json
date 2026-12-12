@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT02599922",
+  "model": "llama_3b",
+  "model_id": "llama3.2:3b",
+  "seconds": 6.2624,
+  "prompt_tokens": 690,
+  "output_tokens": 43,
+  "raw_response": "{\"restriction\":\"No\",\"serotypes\":[],\"thresholds\":[],\"assays\":[],\"evidence\":[\"For females of childbearing potential: A negative pregnancy test within 2 days before administration of study agent.\"]}",
+  "status": "error",
+  "restriction": null,
+  "serotypes": null,
+  "thresholds": null,
+  "assays": null,
+  "evidence": null,
+  "evidence_exact": null,
+  "error": "all(lengths(x[fields]) == 0) is not TRUE"
+}

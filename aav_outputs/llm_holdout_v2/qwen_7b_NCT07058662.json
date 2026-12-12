@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT07058662",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 16.5104,
+  "prompt_tokens": 1098,
+  "output_tokens": 38,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[],\"thresholds\":[],\"assays\":[],\"evidence\":[\"6. The subject's AAV capsid antibodies meet the clinical trial requirements.\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "Not stated",
+  "thresholds": "Not stated",
+  "assays": "Not stated",
+  "evidence": "6. The subject's AAV capsid antibodies meet the clinical trial requirements.",
+  "evidence_exact": true,
+  "error": null
+}

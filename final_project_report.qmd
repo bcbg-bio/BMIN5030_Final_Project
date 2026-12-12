@@ -1,0 +1,368 @@
+---
+title: "Anti-AAV antibody eligibility criteria in clinical trials"
+subtitle: "BMIN5030 Final Project"
+author: "Naomi Lynch"
+format: html
+number-sections: true
+embed-resources: true
+---
+
+## Overview {#sec-overview}
+
+This project examines how pre-existing anti-adeno-associated virus (AAV) antibody eligibility restrictions are documented across interventional AAV gene therapy clinical trials registered in the Aggregate Analysis of ClinicalTrials.gov (AACT) database. Clinical framing was informed by discussions with Dr. Lindsey George and methodological training from Dr. Juliana Small at CHOP. The pipeline pairs a deterministic regular expression extractor (`R/antibody_regex_frozen.R`) with a locally hosted open-weight language model (`qwen2.5:7b` via Ollama in `R/antibody_llm_benchmark_v2.R` and `R/antibody_llm_holdout.R`) and evaluates heterogeneity in documented criteria across trial characteristics.
+
+## Introduction {#sec-introduction}
+
+Pre-existing humoral immunity, including neutralizing antibodies (NAbs) and binding antibodies against AAV capsids, can reduce vector transduction, alter biodistribution, or trigger immune-mediated safety events in AAV gene therapy trials. In clinical trial design, eligibility criteria governing anti-AAV antibodies directly shape patient screening and access, yet reported thresholds, targeted capsids, and laboratory assay descriptions vary substantially across protocols.
+
+Systematic text extraction from public registry eligibility blocks enables scalable cross-trial comparison, but registry text has important structural and clinical boundaries. Eligibility summaries may omit laboratory cutoffs, describe restrictions qualitatively, or diverge from full study protocols, and registry presence alone cannot measure real-world patient screen-failure rates or site-level assay execution. This analysis scopes a curated cohort of interventional AAV trials, benchmarks deterministic rule-based extraction against a local LLM on a held-out set, and explores how documented antibody criteria and field completeness vary across sponsor classes, posting years, trial phases, and therapeutic/vector proxies.
+
+## Methods {#sec-methods}
+
+### Cohort Construction and Data Cleaning
+
+Pipeline stages are implemented in modular R scripts (`R/cohort_screening_v3.R`, `R/finalize_aav_cohort.R`, `R/antibody_regex_frozen.R`, `R/antibody_llm_benchmark_v2.R`, and `R/antibody_llm_holdout.R`) to separate candidate discovery, cohort adjudication, frozen model evaluation, and downstream analysis:
+
+1.  **Trial-level deduplication and table aggregation:** Interventional records from AACT `studies` are keyed by `nct_id` (`one-row-per-trial`) before joining related tables (`interventions`, `intervention_other_names`, `keywords`, `brief_summaries`, `detailed_descriptions`, `conditions`, `eligibilities`, and lead `sponsors`). Collapsing multi-row child tables prevents Cartesian row inflation while preserving trial metadata.
+2.  **Candidate discovery and false-positive exclusion:** Broad AAV and gene-therapy pattern matching across study text, interventions, aliases, keywords, summaries, details, and eligibility criteria yielded **674** candidate records. Automated screening rules (`R/cohort_screening_v3.R`) excluded **71** records (such as *ANCA-associated vasculitis* acronym collisions where "AAV" denotes vasculitis rather than an adeno-associated viral vector), included **365** records with strong intervention-level AAV evidence without disqualifying flags, and routed **238** ambiguous or non-administration-flagged records to manual review.
+3.  **Manual adjudication and recall audit:** Manual review of the **238** referred records included **143** trials and excluded **95**. A separate recall audit of **100** gene-therapy-related candidate records not initially flagged for AAV identified no additional eligible trials under the documented AAV vector administration definition. Across review and audit, **33** excluded records had uncertain vector platforms. An independent 60-trial audit of automatic classifications (30 included, 30 excluded) achieved 100% agreement with manual review (95% CI: 88.4%–100% per stratum).
+4.  **Final analytical cohort:** Combining automatic inclusions, adjudicated manual inclusions, and recall-audit inclusions produced the final cohort of **508** unique interventional AAV trials (`data/final_aav_analysis.csv`), with missing or whitespace-only eligibility criteria explicitly tracked rather than imputed as negative.
+
+### Extraction Schema, Validation, and Variable Justification
+
+For each trial with eligibility text, four target fields were defined: **anti-AAV antibody restriction** (binary indicator including required seronegativity or low-titer inclusion rules), **named capsid/serotype**, **numeric threshold** (retaining comparators/cutoffs; qualitative restrictions count toward restriction presence but not numeric thresholds), and **assay methodology** (explicitly named assay methods such as ELISA, ECLIA, Luminex, or neutralization/binding assays; generic mentions of "NAb", "binding antibody", or "titer" alone are not counted as named assay methods).
+
+Regex v5 (`R/antibody_regex_frozen.R`) and three local Ollama models (`Llama-3.2-1B`, `Llama-3.2-3B`, and `Qwen 2.5 7B` via direct Ollama HTTP calls in `R/antibody_llm_benchmark_v2.R`) were developed on a 50-trial development set, with `qwen2.5:7b` selected for held-out evaluation (`R/antibody_llm_holdout.R`). Both methods were frozen prior to evaluating a separate 50-trial held-out sample (48 evaluable trials after excluding 2 trials with uncertain reference labels; secondary field agreement evaluated across 27 reference-positive trials, treating missed restrictions as incorrect).
+
+For exploratory heterogeneity analyses, **documented antibody restriction** (`restriction == "Yes"`) serves as the primary binary outcome of interest, with **capsid**, **threshold**, and **assay** documentation among restriction-positive trials serving as secondary completeness outcomes. **Sponsor class** (`INDUSTRY` vs. non-industry categories) is examined because commercial sponsors and academic/non-profit sponsors often follow different protocol templates and trial portfolios. **First-posted year** (`study_first_posted_date`) is used as the primary temporal index because posting dates are consistently populated across registry records, with **indication proxies** (keyword groupings from `conditions`) and **vector proxies** (explicit AAV serotype strings in `intervention_text`) included as exploratory stratifiers. Because registry fields are observational and proxies are unvalidated, all comparisons are descriptive and exploratory rather than causal.
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(knitr)
+
+# Locate the 508-trial analysis dataset whether rendered from repo root or a subfolder
+data_path <- if (file.exists("data/final_aav_analysis.csv")) {
+  "data/final_aav_analysis.csv"
+} else if (file.exists("aav_outputs/final_aav_analysis.csv")) {
+  "aav_outputs/final_aav_analysis.csv"
+} else {
+  "final_aav_analysis.csv"
+}
+
+d <- read_csv(data_path, show_col_types = FALSE)
+
+# Enforce cohort integrity invariants (508 unique trials)
+stopifnot(nrow(d) == 508, n_distinct(d$nct_id) == 508)
+
+# Derive clean analytical indicators and grouping variables
+d <- d |>
+  mutate(
+    has_criteria = !is.na(criteria) & nzchar(str_squish(criteria)),
+    positive = restriction == "Yes",
+    posted_year = as.integer(substr(study_first_posted_date, 1, 4)),
+    start_year = if ("start_date" %in% names(d)) {
+      as.integer(substr(start_date, 1, 4))
+    } else {
+      NA_integer_
+    },
+    sponsor_group = if_else(sponsor_class == "INDUSTRY", "Industry", "Non-industry"),
+    has_capsid = positive & !is.na(serotypes) & serotypes != "Not stated",
+    has_threshold = positive & !is.na(thresholds) & thresholds != "Not stated",
+    has_assay = positive & !is.na(assays) & assays != "Not stated",
+    has_all_three = has_capsid & has_threshold & has_assay
+  )
+
+# Reusable helper for restriction prevalence and secondary completeness by group
+summarize_cohort <- function(data, group_var) {
+  data |>
+    group_by({{ group_var }}) |>
+    summarise(
+      n_trials = n(),
+      n_positive = sum(positive, na.rm = TRUE),
+      pct_positive = 100 * mean(positive, na.rm = TRUE),
+      n_capsid = sum(has_capsid, na.rm = TRUE),
+      n_threshold = sum(has_threshold, na.rm = TRUE),
+      n_assay = sum(has_assay, na.rm = TRUE),
+      pct_threshold_of_pos = if_else(
+        n_positive > 0, 100 * n_threshold / n_positive, NA_real_
+      ),
+      .groups = "drop"
+    )
+}
+```
+
+## Results {#sec-results}
+
+### Extraction Validation on Held-Out Trials
+
+On the 48 evaluable held-out trials (following the workflow in @sec-methods), both frozen Regex v5 and Qwen 2.5 7B achieved 21 true positives, 21 true negatives, 6 false negatives, and 0 false positives—corresponding to an F1 score of 0.875, sensitivity of 77.8%, and specificity of 100%. Across the 27 reference-positive held-out trials, Regex v5 matched 19/27 on serotype, 19/27 on threshold, 21/27 on assay, and 17/27 across all fields simultaneously, compared with 20/27, 19/27, 18/27, and 15/27 for Qwen 2.5 7B. Because both methods had identical restriction F1 while Regex v5 offered deterministic auditability and slightly higher complete-record agreement (38/48 vs. 36/48 overall), Regex v5 was used for the primary cohort analysis.
+
+```{r}
+#| label: tbl-validation
+#| tbl-cap: "Held-out extraction agreement comparing frozen Regex v5 and Qwen 2.5 7B (n = 48 evaluable trials; n = 27 restriction-positive trials)."
+
+validation_tbl <- tibble(
+  Metric = c(
+    "Restriction F1 (48 trials)",
+    "Serotype agreement (27 positive trials)",
+    "Threshold agreement (27 positive trials)",
+    "Assay agreement (27 positive trials)",
+    "All fields exact agreement (27 positive trials)"
+  ),
+  Regex_v5 = c(0.875, 19 / 27, 19 / 27, 21 / 27, 17 / 27),
+  Qwen_2.5_7B = c(0.875, 20 / 27, 19 / 27, 18 / 27, 15 / 27)
+)
+
+kable(
+  validation_tbl,
+  digits = 3,
+  col.names = c("Evaluation Metric", "Regex v5", "Qwen 2.5 7B")
+)
+```
+
+```{r}
+#| label: fig-validation
+#| fig-cap: "Held-out agreement across restriction detection and secondary fields for Regex v5 and Qwen 2.5 7B."
+
+validation_tbl |>
+  pivot_longer(cols = c(Regex_v5, Qwen_2.5_7B), names_to = "Method", values_to = "Score") |>
+  mutate(
+    Method = recode(Method, Regex_v5 = "Regex v5", Qwen_2.5_7B = "Qwen 2.5 7B"),
+    Metric = fct_rev(fct_inorder(Metric))
+  ) |>
+  ggplot(aes(x = Metric, y = Score, fill = Method)) +
+  geom_col(position = position_dodge(width = 0.72), width = 0.65) +
+  coord_flip() +
+  scale_y_continuous(labels = scales::label_percent(), limits = c(0, 1)) +
+  scale_fill_manual(values = c("Regex v5" = "#2B5C8F", "Qwen 2.5 7B" = "#458b83")) +
+  labs(
+    title = "Held-Out Extraction Performance: Regex v5 vs. Qwen 2.5 7B",
+    x = NULL,
+    y = "Score / Agreement Rate",
+    fill = "Extractor"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.minor = element_blank())
+```
+
+### Cohort Prevalence and Secondary Field Completeness
+
+Across all 508 interventional AAV trials, anti-AAV antibody eligibility restrictions were detected in 191 trials (37.6%), with an exact binomial 95% confidence interval of r round(binom.test(sum(d$positive), nrow(d))$conf.int\[1\] \* 100, 1)%–r round(binom.test(sum(d$positive), nrow(d))$conf.int\[2\] \* 100, 1)%. Among the 191 restriction-positive trials, 164 (85.9%) named a capsid/serotype, 115 (60.2%) stated a numeric threshold, and 36 (18.8%) specified a named assay method, while 28 trials (14.7%) documented all three secondary fields.
+
+```{r}
+#| label: tbl-completeness
+#| tbl-cap: "Documentation completeness among the 191 trials with detected anti-AAV antibody restrictions."
+
+completeness_tbl <- tibble(
+  Field = c("Named capsid / serotype", "Numeric threshold", "Named assay method", "All three fields combined"),
+  Trials_documented = c(
+    sum(d$has_capsid),
+    sum(d$has_threshold),
+    sum(d$has_assay),
+    sum(d$has_all_three)
+  )
+) |>
+  mutate(Pct_of_restricted = 100 * Trials_documented / sum(d$positive))
+
+kable(
+  completeness_tbl,
+  digits = 1,
+  col.names = c("Extracted Field", "Trials (n)", "% of Restricted Trials (n = 191)")
+)
+```
+
+```{r}
+#| label: fig-completeness
+#| fig-cap: "Completeness of secondary eligibility fields among restriction-positive AAV trials (n = 191)."
+
+completeness_tbl |>
+  mutate(Field = fct_reorder(Field, Pct_of_restricted)) |>
+  ggplot(aes(x = Field, y = Pct_of_restricted)) +
+  geom_col(fill = "#458b83", width = 0.65) +
+  geom_text(
+    aes(label = sprintf("%.1f%% (%d/191)", Pct_of_restricted, Trials_documented)),
+    hjust = -0.05,
+    size = 3.4
+  ) +
+  coord_flip() +
+  scale_y_continuous(limits = c(0, 108), expand = expansion(mult = c(0, 0.02))) +
+  labs(
+    title = "Secondary Field Documentation Among Restriction-Positive Trials",
+    x = NULL,
+    y = "Share of Restriction-Positive Trials (%)"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.minor = element_blank(), panel.grid.major.y = element_blank())
+```
+
+### Heterogeneity Across Sponsor Type, Posting Year, and Trial Phase
+
+Comparing sponsor categories, industry-sponsored trials had a lower observed restriction detection rate (35.6%) than non-industry trials (42.5%), though this difference did not reach statistical significance on Fisher's exact test ($p = 0.158$). Among restriction-positive trials, numeric threshold documentation was also less frequent in industry trials than in non-industry trials, highlighting differences in how quantitative cutoffs appear in registry eligibility text.
+
+```{r}
+#| label: tbl-sponsor-and-temporal
+#| tbl-cap: "Antibody restriction prevalence and numeric threshold documentation by sponsor class and first-posted year."
+
+sponsor_tbl <- summarize_cohort(d, sponsor_class)
+kable(sponsor_tbl, digits = 1)
+
+# Fisher's exact test comparing binary Industry vs. Non-industry restriction rates
+sponsor_fisher <- fisher.test(table(d$sponsor_group, d$positive))
+print(sponsor_fisher)
+
+annual_tbl <- summarize_cohort(d, posted_year) |>
+  filter(!is.na(posted_year))
+kable(annual_tbl, digits = 1)
+```
+
+```{r}
+#| label: fig-annual-trends
+#| fig-cap: "Annual first-posted trial volume (top) and observed antibody restriction rate by posting year (bottom; 2026 reflects partial-year data)."
+
+library(patchwork)
+
+p_vol <- ggplot(annual_tbl, aes(x = posted_year, y = n_trials)) +
+  geom_col(fill = "#458b83", width = 0.7) +
+  labs(
+    title = "Trials First Posted by Year",
+    x = NULL,
+    y = "Trials (n)"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.minor = element_blank())
+
+p_rate <- ggplot(annual_tbl, aes(x = posted_year, y = pct_positive)) +
+  geom_line(color = "#2B5C8F", linewidth = 0.8) +
+  geom_point(aes(size = n_trials), color = "#2B5C8F", alpha = 0.85) +
+  scale_y_continuous(labels = scales::label_percent(scale = 1), limits = c(0, 100)) +
+  labs(
+    title = "Observed Antibody Restriction Rate by First-Posted Year",
+    x = "First-Posted Year",
+    y = "Restriction Detected (%)",
+    size = "Trials (n)"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.minor = element_blank())
+
+p_vol / p_rate
+```
+
+If phase is present in final_aav_analysis.csv, we can also inspect whether antibody restriction documentation varies across clinical phases (PHASE1, PHASE1/PHASE2, PHASE2, PHASE3, etc.):
+
+```{r}
+#| label: tbl-phase-heterogeneity
+#| tbl-cap: "Antibody restriction prevalence and numeric threshold reporting across trial phases (when available)."
+
+if ("phase" %in% names(d)) {
+  phase_tbl <- d |>
+    mutate(phase_clean = coalesce(na_if(str_squish(phase), ""), "Not stated")) |>
+    summarize_cohort(phase_clean) |>
+    arrange(desc(n_trials))
+  kable(phase_tbl, digits = 1)
+}
+```
+
+### Exploratory Indication and Vector Proxies
+
+To explore heterogeneity across clinical contexts without claiming causal or confirmed serotype-level effects, trials were grouped using keyword rules on conditions (indication_proxy) and explicit AAV serotype mentions in intervention_text (vector_proxy). Restriction detection varied across exploratory indication proxies, with higher observed rates in systemic/coagulation/metabolic/neuromuscular conditions than in ophthalmic conditions—consistent with differences between systemic vector exposure and localized ocular delivery.
+
+```{r}
+#| label: tbl-indication-vector-proxies
+#| tbl-cap: "Exploratory restriction detection across condition-based indication proxies and intervention-text vector proxies."
+
+indication_patterns <- c(
+  Hemophilia = "hemophilia|haemophilia",
+  Ophthalmic = "retin|macular|choroideremia|amaurosis|achromatopsia|optic neuropathy|glaucoma|bietti|ocular|corneal",
+  Neuromuscular = "muscular dystrophy|spinal muscular atrophy|myopathy|myotubular|limb.girdle",
+  Neurologic = "parkinson|huntington|rett syndrome|dravet|alzheimer|amyotrophic|epilep|aadc|decarboxylase|slc6a1",
+  "Metabolic / lysosomal" = "pompe|fabry|gaucher|gangliosid|mucopolysacchar|phenylketon|crigler|wilson disease|lysosomal|ornithine|urea cycle"
+)
+
+d <- d |>
+  mutate(
+    indication_proxy = map_chr(coalesce(conditions, ""), function(x) {
+      hits <- names(indication_patterns)[
+        map_lgl(indication_patterns, ~ str_detect(x, regex(.x, ignore_case = TRUE)))
+      ]
+      if (length(hits) == 1) {
+        hits
+      } else if (length(hits) > 1) {
+        "Multiple groups"
+      } else {
+        "Other / unclassified"
+      }
+    }),
+    vector_proxy = map_chr(coalesce(intervention_text, ""), function(x) {
+      hits <- str_extract_all(
+        str_to_lower(x),
+        "aav[ -]*(?:rh[ .]*[0-9]+(?:var)?|lk[ -]*03|s3|(?:1[0-3]|[1-9]))(?![0-9.])"
+      )[[1]]
+      hits <- sort(unique(str_remove_all(hits, "[ .-]")))
+      if (length(hits)) paste(hits, collapse = "; ") else "Not identified"
+    })
+  )
+
+indication_tbl <- summarize_cohort(d, indication_proxy) |>
+  arrange(desc(pct_positive))
+
+vector_tbl <- summarize_cohort(d, vector_proxy) |>
+  arrange(desc(n_trials))
+
+kable(indication_tbl, digits = 1)
+kable(vector_tbl, digits = 1)
+```
+
+```{r}
+#| label: fig-indication-proxy
+#| fig-cap: "Observed antibody restriction rate across exploratory condition-based indication proxies."
+
+indication_tbl |>
+  mutate(indication_proxy = fct_reorder(indication_proxy, pct_positive)) |>
+  ggplot(aes(x = indication_proxy, y = pct_positive)) +
+  geom_col(fill = "#458b83", width = 0.65) +
+  geom_text(
+    aes(label = sprintf("%.1f%% (%d/%d)", pct_positive, n_positive, n_trials)),
+    hjust = -0.05,
+    size = 3.3
+  ) +
+  coord_flip() +
+  scale_y_continuous(limits = c(0, 112), expand = expansion(mult = c(0, 0.02))) +
+  labs(
+    title = "Documented Antibody Restrictions by Indication Proxy",
+    x = NULL,
+    y = "Restriction Detected (%)"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.minor = element_blank(), panel.grid.major.y = element_blank())
+```
+
+These proxy tables are exploratory: intervention_text can name comparator or historical vectors or omit proprietary capsids, and conditions keywords do not capture full clinical complexity. They should not be read as confirmed administered serotype prevalence or formal treatment-effect estimates.
+
+### Sensitivity Analysis for Imperfect Sensitivity
+
+Assuming held-out sensitivity (21/27 = 77.8%) and specificity (100%) transport to the full 508-trial cohort, dividing the observed restriction prevalence (191/508 = 37.6%) by 21/27 yields an illustrative sensitivity-adjusted prevalence of r round((191/508)/(21/27)\*100, 1)%. Because sampling uncertainty in a 48-trial held-out set is substantial and transportability across trial types is not guaranteed, this serves only as a bound-checking sensitivity calculation rather than a corrected population parameter.
+
+```{r}
+#| label: sensitivity-calculation
+
+observed_prev <- mean(d$positive)
+heldout_sens <- 21 / 27
+adjusted_prev <- observed_prev / heldout_sens
+
+tibble(
+  observed_pct = round(100 * observed_prev, 1),
+  assumed_sensitivity_pct = round(100 * heldout_sens, 1),
+  illustrative_adjusted_pct = round(100 * adjusted_prev, 1)
+) |>
+  kable()
+```
+
+## Conclusion {#sec-conclusion}
+
+Across 508 interventional AAV gene therapy trials in AACT, anti-AAV antibody eligibility restrictions were detected in 191 trials (37.6%), with an illustrative sensitivity-adjusted estimate of 48.3% given 77.8% held-out sensitivity. While 85.9% (164/191) of restriction-positive trials named a capsid and 60.2% (115/191) included a numeric threshold, only 18.8% (36/191) specified a named assay method and 14.7% (28/191) documented all three secondary fields—demonstrating that registry reporting of humoral immunity eligibility is common yet unevenly standardized. Differences between industry (35.6%) and non-industry (42.5%) sponsors were modest and statistically non-significant ($p = 0.158$), whereas exploratory indication proxies showed marked contrast across clinical contexts. Because Regex v5 and Qwen 2.5 7B matched on restriction classification (F1 = 0.875) with comparable secondary agreement on the held-out sample, a transparent rule-based pipeline provides a sound foundation for this descriptive study, subject to limitations of conservative cohort ascertainment, single-reviewer labels, unvalidated proxies, and registry text completeness. No causal claims or patient-level exclusion estimates are warranted from these data.
+
+Project repository: https://github.com/naomi-k-lynch/BMIN5030_Final_Project.

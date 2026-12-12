@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT02341807",
+  "model": "llama_3b",
+  "model_id": "llama3.2:3b",
+  "seconds": 12.1021,
+  "prompt_tokens": 717,
+  "output_tokens": 166,
+  "raw_response": "{\"restriction\":\"No\",\"serotypes\":[],\"thresholds\":[],\"assays\":[],\"evidence\":[\"* Male at least 18 years of age diagnosed with CHM gene mutation\",\"* Central visual field (VF) <30° in any of the 24 meridians (using Goldmann perimetry III4e isopter) in the eye to be injected\",\"* Any evidence of functioning outer retinal cells within the central 10°\",\"* Grossly asymmetrical disease, or other eye morbidity, which may render the contralateral eye ineffective as a control\",\"* Use of medications known to be neuroprotective or retino-toxic that could potentially interfere with the disease process and/or cause ocular adverse events; individuals who discontinue use of these compounds for 6 months may become eligible\"]}",
+  "status": "error",
+  "restriction": null,
+  "serotypes": null,
+  "thresholds": null,
+  "assays": null,
+  "evidence": null,
+  "evidence_exact": null,
+  "error": "all(lengths(x[fields]) == 0) is not TRUE"
+}

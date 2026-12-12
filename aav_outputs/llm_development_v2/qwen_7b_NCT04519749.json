@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT04519749",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 16.3474,
+  "prompt_tokens": 819,
+  "output_tokens": 82,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"4D-310\"],\"thresholds\":[\"high titer neutralizing antibody to 4D-310 capsid\",\"high antibody titer to AGA\"],\"assays\":[],\"evidence\":[\"Presence of high titer neutralizing antibody to 4D-310 capsid, or presence of high antibody titer to AGA\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "4D-310",
+  "thresholds": "high titer neutralizing antibody to 4D-310 capsid; high antibody titer to AGA",
+  "assays": "Not stated",
+  "evidence": "Presence of high titer neutralizing antibody to 4D-310 capsid, or presence of high antibody titer to AGA",
+  "evidence_exact": true,
+  "error": null
+}

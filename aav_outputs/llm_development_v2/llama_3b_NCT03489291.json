@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT03489291",
+  "model": "llama_3b",
+  "model_id": "llama3.2:3b",
+  "seconds": 7.5653,
+  "prompt_tokens": 568,
+  "output_tokens": 95,
+  "raw_response": "{\"restriction\":\"No\",\"serotypes\":[],\"thresholds\":[],\"assays\":[],\"evidence\":[\"History of FIX inhibitors\",\"Positive FIX inhibitor test at screening\",\"Select screening laboratory values > 2 times upper normal limit\",\"Positive human immunodeficiency virus (HIV) at screening, not controlled with anti-viral therapy\",\"Active infection with Hepatitis B or C virus at screening\",\"History of Hepatitis B or C exposure, currently controlled by antiviral therapy\"]}",
+  "status": "error",
+  "restriction": null,
+  "serotypes": null,
+  "thresholds": null,
+  "assays": null,
+  "evidence": null,
+  "evidence_exact": null,
+  "error": "all(lengths(x[fields]) == 0) is not TRUE"
+}

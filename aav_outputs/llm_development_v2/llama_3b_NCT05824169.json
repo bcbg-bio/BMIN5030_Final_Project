@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT05824169",
+  "model": "llama_3b",
+  "model_id": "llama3.2:3b",
+  "seconds": 6.843,
+  "prompt_tokens": 923,
+  "output_tokens": 47,
+  "raw_response": "{\"restriction\":\"Yes\",\"serotypes\":[\"AAV9\"],\"thresholds\":[\"> 1:200\"],\"assays\":[],\"evidence\":[\"Patient who has AAV9 neutralizing antibody titer ≥1:200;\"]}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV9",
+  "thresholds": "> 1:200",
+  "assays": "Not stated",
+  "evidence": "Patient who has AAV9 neutralizing antibody titer ≥1:200;",
+  "evidence_exact": true,
+  "error": null
+}

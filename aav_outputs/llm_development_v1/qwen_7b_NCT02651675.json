@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT02651675",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 19.6847,
+  "prompt_tokens": 511,
+  "output_tokens": 74,
+  "raw_response": "{\n  \"restriction\": \"Yes\",\n  \"serotypes\": [\"AAV8\"],\n  \"thresholds\": [\"1:10\"],\n  \"assays\": [\"AAV8 NAb titer\"],\n  \"evidence\": [\"* A baseline serum AAV8 NAb (Neutralizing antibody) titer ≤ 1:10.\"]\n}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV8",
+  "thresholds": "1:10",
+  "assays": "AAV8 NAb titer",
+  "evidence": "* A baseline serum AAV8 NAb (Neutralizing antibody) titer ≤ 1:10.",
+  "evidence_exact": true,
+  "error": null
+}

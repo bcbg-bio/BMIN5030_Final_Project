@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT06921317",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 30.8328,
+  "prompt_tokens": 1438,
+  "output_tokens": 140,
+  "raw_response": "{\n  \"restriction\": \"Yes\",\n  \"serotypes\": [\"AAV2\"],\n  \"thresholds\": [\"> 1:200\", \"> 1:400\"],\n  \"assays\": [\"Anti-AAV2 neutralizing antibody titer\"],\n  \"evidence\": [\n    \"Special Exclusion Criteria for trial group 1: The serum Anti-AAV2 neutralizing antibody titer was > 1:200 at the time of screening.\",\n    \"Special Exclusion Criteria for trial group 2: The serum Anti-AAV2 neutralizing antibody titer was > 1:400 at the time of screening.\"\n  ]\n}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV2",
+  "thresholds": "> 1:200; > 1:400",
+  "assays": "Anti-AAV2 neutralizing antibody titer",
+  "evidence": "Special Exclusion Criteria for trial group 1: The serum Anti-AAV2 neutralizing antibody titer was > 1:200 at the time of screening.; Special Exclusion Criteria for trial group 2: The serum Anti-AAV2 neutralizing antibody titer was > 1:400 at the time of screening.",
+  "evidence_exact": false,
+  "error": null
+}

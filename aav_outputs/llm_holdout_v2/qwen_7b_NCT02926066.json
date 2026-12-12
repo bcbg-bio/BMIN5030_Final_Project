@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT02926066",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 17.5696,
+  "prompt_tokens": 724,
+  "output_tokens": 92,
+  "raw_response": "{\n  \"restriction\": \"Yes\",\n  \"serotypes\": [\"AAV2\"],\n  \"thresholds\": [\"> 1,200 folds\", \"ELISA OD over 1\"],\n  \"assays\": [\"ELISA\"],\n  \"evidence\": [\"Patients with anti-AAV2 neutralizing antibody titer over 1,200 folds or an ELISA OD over 1 cannot be recruited into this trial.\"]\n}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV2",
+  "thresholds": "> 1,200 folds; ELISA OD over 1",
+  "assays": "ELISA",
+  "evidence": "Patients with anti-AAV2 neutralizing antibody titer over 1,200 folds or an ELISA OD over 1 cannot be recruited into this trial.",
+  "evidence_exact": true,
+  "error": null
+}

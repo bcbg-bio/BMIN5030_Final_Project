@@ -1,0 +1,132 @@
+nct_id,model,model_id,seconds,prompt_tokens,output_tokens,raw_response,status,restriction,serotypes,thresholds,assays,evidence,evidence_exact,error
+NCT00454818,qwen_7b,qwen2.5:7b,24.7615,1419,75,"{
+  ""restriction"": ""Yes"",
+  ""serotypes"": [""AAV1""],
+  ""thresholds"": ["">=1:2""],
+  ""assays"": [""neutralizing anti-AAV1 antibodies""],
+  ""evidence"": [""Presence of neutralizing anti-AAV1 antibodies at titer ≥1:2 within 3 months of screening""]
+}",ok,Yes,AAV1,>=1:2,neutralizing anti-AAV1 antibodies,Presence of neutralizing anti-AAV1 antibodies at titer ≥1:2 within 3 months of screening,TRUE,NA
+NCT00516477,qwen_7b,qwen2.5:7b,21.3739,1139,74,"{
+  ""restriction"": ""Yes"",
+  ""serotypes"": [""AAV2""],
+  ""thresholds"": [""> 1:1000""],
+  ""assays"": [],
+  ""evidence"": [""Subjects will be excluded if immunological studies show presence of neutralizing antibodies to AAV2 above 1:1000.""]
+}",ok,Yes,AAV2,> 1:1000,Not stated,Subjects will be excluded if immunological studies show presence of neutralizing antibodies to AAV2 above 1:1000.,TRUE,NA
+NCT00749957,qwen_7b,qwen2.5:7b,8.6091,920,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT01482195,qwen_7b,qwen2.5:7b,7.8416,776,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT01899092,qwen_7b,qwen2.5:7b,12.2282,1241,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT01973543,qwen_7b,qwen2.5:7b,10.7285,1125,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT02484092,qwen_7b,qwen2.5:7b,11.3481,711,48,"{""restriction"":""Yes"",""serotypes"":[""AAV-Spark100""],""thresholds"":[],""assays"":[],""evidence"":[""Neutralizing antibodies reactive with AAV-Spark100 above and/or below a defined titre""]}",ok,Yes,AAV-Spark100,Not stated,Not stated,Neutralizing antibodies reactive with AAV-Spark100 above and/or below a defined titre,TRUE,NA
+NCT02704325,qwen_7b,qwen2.5:7b,20.4602,819,70,"{""restriction"":""Yes"",""serotypes"":[""rAAVrh74""],""thresholds"":[""≥ 1:400""],""assays"":[""ELISA immunoassay""],""evidence"":[""Subjects with rAAVrh74 binding antibody titers ≥ 1:400 as determined by ELISA immunoassay""]}",ok,Yes,rAAVrh74,≥ 1:400,ELISA immunoassay,Subjects with rAAVrh74 binding antibody titers ≥ 1:400 as determined by ELISA immunoassay,TRUE,NA
+NCT02725580,qwen_7b,qwen2.5:7b,17.9163,1071,80,"{
+  ""restriction"": ""Yes"",
+  ""serotypes"": [""AAV9""],
+  ""thresholds"": [""> 1:50""],
+  ""assays"": [""enzyme-linked immunosorbent assay""],
+  ""evidence"": [""10. Anti-AAV9 antibody titers > 1:50 as determined by enzyme-linked immunosorbent assay""]
+}",ok,Yes,AAV9,> 1:50,enzyme-linked immunosorbent assay,10. Anti-AAV9 antibody titers > 1:50 as determined by enzyme-linked immunosorbent assay,TRUE,NA
+NCT02926066,qwen_7b,qwen2.5:7b,17.5696,724,92,"{
+  ""restriction"": ""Yes"",
+  ""serotypes"": [""AAV2""],
+  ""thresholds"": [""> 1,200 folds"", ""ELISA OD over 1""],
+  ""assays"": [""ELISA""],
+  ""evidence"": [""Patients with anti-AAV2 neutralizing antibody titer over 1,200 folds or an ELISA OD over 1 cannot be recruited into this trial.""]
+}",ok,Yes,AAV2,"> 1,200 folds; ELISA OD over 1",ELISA,"Patients with anti-AAV2 neutralizing antibody titer over 1,200 folds or an ELISA OD over 1 cannot be recruited into this trial.",TRUE,NA
+NCT02991144,qwen_7b,qwen2.5:7b,7.772,774,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT03061201,qwen_7b,qwen2.5:7b,6.4716,718,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT03466463,qwen_7b,qwen2.5:7b,4.6668,568,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT03584165,qwen_7b,qwen2.5:7b,6.0123,567,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT03861273,qwen_7b,qwen2.5:7b,22.6753,956,74,"{
+  ""restriction"": ""Yes"",
+  ""serotypes"": [""AAVRh74var""],
+  ""thresholds"": [""> established threshold""],
+  ""assays"": [],
+  ""evidence"": [""Anti-AAVRh74var neutralizing antibodies (nAb) titer above the established threshold (ie, positive for nAb).""]
+}",ok,Yes,AAVRh74var,> established threshold,Not stated,"Anti-AAVRh74var neutralizing antibodies (nAb) titer above the established threshold (ie, positive for nAb).",TRUE,NA
+NCT03999801,qwen_7b,qwen2.5:7b,6.9804,721,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT04240314,qwen_7b,qwen2.5:7b,14.1568,798,61,"{""restriction"":""Yes"",""serotypes"":[""AAV9""],""thresholds"":[""≥ 1:400""],""assays"":[""ELISA immunoassay""],""evidence"":[""AAV9 binding antibody titers ≥ 1:400 as determined by ELISA immunoassay""]}",ok,Yes,AAV9,≥ 1:400,ELISA immunoassay,AAV9 binding antibody titers ≥ 1:400 as determined by ELISA immunoassay,TRUE,NA
+NCT04323098,qwen_7b,qwen2.5:7b,33.0512,2117,106,"{
+  ""restriction"": ""Yes"",
+  ""serotypes"": [""AAV5""],
+  ""thresholds"": [""< 20""],
+  ""assays"": [],
+  ""evidence"": [""Participants with detectable pre-existing antibodies to the adeno-associated virus (AAV5) capsid are excluded with the following exception: up to 25% of participants may have detectable pre-existing AAV5 capsid antibodies with titer level below the minimum required dilution (< 20).""]
+}",ok,Yes,AAV5,< 20,Not stated,Participants with detectable pre-existing antibodies to the adeno-associated virus (AAV5) capsid are excluded with the following exception: up to 25% of participants may have detectable pre-existing AAV5 capsid antibodies with titer level below the minimum required dilution (< 20).,TRUE,NA
+NCT04370054,qwen_7b,qwen2.5:7b,7.5875,668,32,"{""restriction"":""Yes"",""serotypes"":[""AAV6""],""thresholds"":[],""assays"":[],""evidence"":[""Anti-AAV6 neutralizing antibodies""]}",ok,Yes,AAV6,Not stated,Not stated,Anti-AAV6 neutralizing antibodies,TRUE,NA
+NCT04411654,qwen_7b,qwen2.5:7b,7.703,854,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT04418427,qwen_7b,qwen2.5:7b,6.535,706,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT04516369,qwen_7b,qwen2.5:7b,7.8395,863,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT04669535,qwen_7b,qwen2.5:7b,32.4373,2309,34,"{
+  ""restriction"": ""No"",
+  ""serotypes"": [],
+  ""thresholds"": [],
+  ""assays"": [],
+  ""evidence"": []
+}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT04671433,qwen_7b,qwen2.5:7b,4.816,585,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT04680065,qwen_7b,qwen2.5:7b,5.6566,644,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT04703842,qwen_7b,qwen2.5:7b,23.5032,677,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT04798235,qwen_7b,qwen2.5:7b,4.0977,528,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT04919473,qwen_7b,qwen2.5:7b,19.3015,915,74,"{
+  ""restriction"": ""Yes"",
+  ""serotypes"": [""AAV2""],
+  ""thresholds"": [""> 1:1000""],
+  ""assays"": [],
+  ""evidence"": [""Subjects will be excluded if immunological studies show presence of neutralizing antibodies to AAV2 above 1:1000.""]
+}",ok,Yes,AAV2,> 1:1000,Not stated,Subjects will be excluded if immunological studies show presence of neutralizing antibodies to AAV2 above 1:1000.,TRUE,NA
+NCT05040217,qwen_7b,qwen2.5:7b,29.031,2572,34,"{
+  ""restriction"": ""No"",
+  ""serotypes"": [],
+  ""thresholds"": [],
+  ""assays"": [],
+  ""evidence"": []
+}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT05096221,qwen_7b,qwen2.5:7b,17.0849,666,70,"{
+  ""restriction"": ""Yes"",
+  ""serotypes"": [""rAAVrh74""],
+  ""thresholds"": [""are not elevated as per protocol-specified requirements""],
+  ""assays"": [],
+  ""evidence"": [""rAAVrh74 antibody titers are not elevated as per protocol-specified requirements.""]
+}",ok,Yes,rAAVrh74,are not elevated as per protocol-specified requirements,Not stated,rAAVrh74 antibody titers are not elevated as per protocol-specified requirements.,TRUE,NA
+NCT05152823,qwen_7b,qwen2.5:7b,17.4057,887,69,"{""restriction"":""Yes"",""serotypes"":[""AAV9""],""thresholds"":[""> 1:50""],""assays"":[""ELISA immunoassay performed by Athena Diagnostics""],""evidence"":[""AAV9 binding antibody titers > 1:50 as determined by ELISA immunoassay performed by Athena Diagnostics""]}",ok,Yes,AAV9,> 1:50,ELISA immunoassay performed by Athena Diagnostics,AAV9 binding antibody titers > 1:50 as determined by ELISA immunoassay performed by Athena Diagnostics,TRUE,NA
+NCT05324943,qwen_7b,qwen2.5:7b,14.7564,1372,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT05805007,qwen_7b,qwen2.5:7b,17.977,1197,53,"{""restriction"":""Yes"",""serotypes"":[""rAAV""],""thresholds"":[""> 1:1000""],""assays"":[],""evidence"":[""Neutralizing antibodies to rAAV> 1:1000 by immunologic test;""]}",ok,Yes,rAAV,> 1:1000,Not stated,Neutralizing antibodies to rAAV> 1:1000 by immunologic test;,TRUE,NA
+NCT05837143,qwen_7b,qwen2.5:7b,17.8405,1748,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT05901480,qwen_7b,qwen2.5:7b,12.1499,1197,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT05901987,qwen_7b,qwen2.5:7b,14.7703,938,49,"{""restriction"":""Yes"",""serotypes"":[""AAV9""],""thresholds"":[""≥1:200""],""assays"":[],""evidence"":[""Patient with a AAV9 neutralizing antibody titer ≥1:200;""]}",ok,Yes,AAV9,≥1:200,Not stated,Patient with a AAV9 neutralizing antibody titer ≥1:200;,FALSE,NA
+NCT05930561,qwen_7b,qwen2.5:7b,9.5823,874,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT05972629,qwen_7b,qwen2.5:7b,14.8365,1053,43,"{""restriction"":""Yes"",""serotypes"":[""SNY001""],""thresholds"":[],""assays"":[],""evidence"":[""Presence of neutralizing antibodies against the AAV SNY001 capsid""]}",ok,Yes,SNY001,Not stated,Not stated,Presence of neutralizing antibodies against the AAV SNY001 capsid,TRUE,NA
+NCT06100276,qwen_7b,qwen2.5:7b,8.9391,868,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT06241950,qwen_7b,qwen2.5:7b,6.8895,739,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT06293729,qwen_7b,qwen2.5:7b,22.9999,1512,82,"{
+  ""restriction"": ""Yes"",
+  ""serotypes"": [],
+  ""thresholds"": [""≤1:80"", ""≤1:5""],
+  ""assays"": [""AAV binding antibody titer"", ""AAV neutralizing antibody""],
+  ""evidence"": [""AAV binding antibody titer ≤1:80 and AAV neutralizing antibody ≤1:5""]
+}",ok,Yes,Not stated,≤1:80; ≤1:5,AAV binding antibody titer; AAV neutralizing antibody,AAV binding antibody titer ≤1:80 and AAV neutralizing antibody ≤1:5,TRUE,NA
+NCT06597656,qwen_7b,qwen2.5:7b,19.4128,766,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT06615206,qwen_7b,qwen2.5:7b,8.9579,694,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT06921317,qwen_7b,qwen2.5:7b,30.8328,1438,140,"{
+  ""restriction"": ""Yes"",
+  ""serotypes"": [""AAV2""],
+  ""thresholds"": [""> 1:200"", ""> 1:400""],
+  ""assays"": [""Anti-AAV2 neutralizing antibody titer""],
+  ""evidence"": [
+    ""Special Exclusion Criteria for trial group 1: The serum Anti-AAV2 neutralizing antibody titer was > 1:200 at the time of screening."",
+    ""Special Exclusion Criteria for trial group 2: The serum Anti-AAV2 neutralizing antibody titer was > 1:400 at the time of screening.""
+  ]
+}",ok,Yes,AAV2,> 1:200; > 1:400,Anti-AAV2 neutralizing antibody titer,Special Exclusion Criteria for trial group 1: The serum Anti-AAV2 neutralizing antibody titer was > 1:200 at the time of screening.; Special Exclusion Criteria for trial group 2: The serum Anti-AAV2 neutralizing antibody titer was > 1:400 at the time of screening.,FALSE,NA
+NCT07058662,qwen_7b,qwen2.5:7b,16.5104,1098,38,"{""restriction"":""Yes"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[""6. The subject's AAV capsid antibodies meet the clinical trial requirements.""]}",ok,Yes,Not stated,Not stated,Not stated,6. The subject's AAV capsid antibodies meet the clinical trial requirements.,TRUE,NA
+NCT07102524,qwen_7b,qwen2.5:7b,13.1747,1013,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT07148089,qwen_7b,qwen2.5:7b,9.7821,1025,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT07169175,qwen_7b,qwen2.5:7b,14.3973,923,66,"{
+  ""restriction"": ""Yes"",
+  ""serotypes"": [""AAV9""],
+  ""thresholds"": ["">= 1:100""],
+  ""assays"": [],
+  ""evidence"": [""Serum Anti-AAV9 neutralizing antibody titer ≥ 1:100.""]
+}",ok,Yes,AAV9,>= 1:100,Not stated,Serum Anti-AAV9 neutralizing antibody titer ≥ 1:100.,TRUE,NA
+NCT07533591,qwen_7b,qwen2.5:7b,9.9566,978,22,"{""restriction"":""No"",""serotypes"":[],""thresholds"":[],""assays"":[],""evidence"":[]}",ok,No,Not stated,Not stated,Not stated,Not stated,NA,NA
+NCT07673809,qwen_7b,qwen2.5:7b,17.5572,1350,56,"{""restriction"":""Yes"",""serotypes"":[""AAV9""],""thresholds"":[""≤1:50""],""assays"":[""ELISA""],""evidence"":[""5. Binding antibody titer to AAV9 ≤1:50 \\\\[method: ELISA\\\""]""]}",ok,Yes,AAV9,≤1:50,ELISA,"5. Binding antibody titer to AAV9 ≤1:50 \\[method: ELISA\""]",FALSE,NA

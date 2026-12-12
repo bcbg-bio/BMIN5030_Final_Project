@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT00076557",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 10.976,
+  "prompt_tokens": 427,
+  "output_tokens": 50,
+  "raw_response": "{\n  \"restriction\": \"No\",\n  \"serotypes\": [],\n  \"thresholds\": [],\n  \"assays\": [\"low AAV titer\"],\n  \"evidence\": [\"* Subjects must have low AAV titer.\"]\n}",
+  "status": "error",
+  "restriction": null,
+  "serotypes": null,
+  "thresholds": null,
+  "assays": null,
+  "evidence": null,
+  "evidence_exact": null,
+  "error": "all(lengths(x[fields]) == 0) is not TRUE"
+}

@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT05606614",
+  "model": "llama_1b",
+  "model_id": "hf.co/bartowski/Llama-3.2-1B-Instruct-GGUF:Q4_K_M",
+  "seconds": 2.9135,
+  "prompt_tokens": 677,
+  "output_tokens": 96,
+  "raw_response": "{\n  \"restriction\": \"Yes\",\n  \"serotypes\": [\"AAV6\"],\n  \"thresholds\": [\n    \"≥ 1:40\",\n    \"≤ 1:10\"\n  ],\n  \"assays\": [\n    \"ELISA\",\n    \"NAb\",\n    \"binding antibody\",\n    \"total antibody\"\n  ],\n  \"evidence\": [\n    \"AAV6 neutralizing antibody titer > 1:40\"\n  ]\n}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "AAV6",
+  "thresholds": "≥ 1:40; ≤ 1:10",
+  "assays": "ELISA; NAb; binding antibody; total antibody",
+  "evidence": "AAV6 neutralizing antibody titer > 1:40",
+  "evidence_exact": false,
+  "error": null
+}

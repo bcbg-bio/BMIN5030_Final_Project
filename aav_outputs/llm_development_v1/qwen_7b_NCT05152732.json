@@ -1,0 +1,17 @@
+{
+  "nct_id": "NCT05152732",
+  "model": "qwen_7b",
+  "model_id": "qwen2.5:7b",
+  "seconds": 19.1067,
+  "prompt_tokens": 832,
+  "output_tokens": 89,
+  "raw_response": "{\n  \"restriction\": \"Yes\",\n  \"serotypes\": [],\n  \"thresholds\": [\n    \"anti-VGB-R04 neutralizing antibody titers ≥1:5\"\n  ],\n  \"assays\": [\n    \"neutralizing antibody titers\"\n  ],\n  \"evidence\": [\n    \"Exclusion Criteria: Have anti-VGB-R04 neutralizing antibody titers ≥1:5\"\n  ]\n}",
+  "status": "ok",
+  "restriction": "Yes",
+  "serotypes": "Not stated",
+  "thresholds": "anti-VGB-R04 neutralizing antibody titers ≥1:5",
+  "assays": "neutralizing antibody titers",
+  "evidence": "Exclusion Criteria: Have anti-VGB-R04 neutralizing antibody titers ≥1:5",
+  "evidence_exact": false,
+  "error": null
+}
