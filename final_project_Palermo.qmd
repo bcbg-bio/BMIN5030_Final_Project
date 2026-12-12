@@ -12,7 +12,7 @@ embed-resources: true
 
 ## Overview {#sec-overview}
 
-For this project, I will be examining data from the DO IT! Study, which assessed the effects of statin use in children on markers of vascular health. The main hypothesis of this study was that cholesterol is the main driver of abnormal vascular testing in children. My study evaluated the associations of high blood pressure and obesity.
+For this project, I will be examining data from the DO IT! Study, which assessed the effects of statin use in children on markers of vascular health. The main hypothesis of the DO IT! study was that cholesterol is the main driver of abnormal vascular testing in children. My study evaluated the associations of high blood pressure and obesity with vascular testing.
 
 My advisors are Michael Goldsmith, MD and Stephon Proctor, PhD, ABPP. Dr. Goldsmith is an Associate Professor of Clinical Anesthesiology and Critical Care, Attending Physician, Anesthesiology and Critical Care Medicine, Children's Hospital of Philadelphia, Director of Cardiac Informatics at CHOP. Dr. Proctor is an Associate Professor of Clinical Psychiatry at the University of Pennsylvania, a clinical child psychologist at Children's Hospital of Philadelphia, a senior fellow in Penn Institute for Biomedical Informatics and Associate Chief Health Informatics Officer for EHR Platform and Innovation at CHOP.
 
@@ -24,7 +24,7 @@ Dr. Goldsmith helped me design my initial study and hypothesis, which was using 
 
 Cardiovascular disease is the leading cause of death in the United States with one person dying every 34 seconds^1^. Aside from deaths, heart disease also causes significant morbidity in patients and is an economic burden, costing \$168 billion in health care services from 2021-2022^2^. There are genetic influences to cardiovascular disease, but the majority of risk factors are related to lifestyle choices, especially obesity, smoking, hypertension (HTN) and high cholesterol.  There has been a focus on addressing these risk factors through preventive care, but the rates of these risks continue to increase^2^.
 
-Cardiovascular disease is typically thought of as an issue for older adults and can be often overlooked in pediatric care.  A groundbreaking, longitudinal study of children called the Bogalusa Heart Study^3^ showed that cardiovascular disease actually begins in childhood. This study showed that children with obesity or hypertension were more likely to carry these issues into adulthood. Even more alarming were the signs of atherosclerosis on autopsies of children as young as eight years old. A more recent study followed older teenagers and young adults and also found that lower cardiovascular health metrics at a young age correlated with higher rates of heart disease in later adulthood^4^. These findings challenge the conventional attitudes that children do not need to follow a healthy diet or can “grow out of” unhealthy habits as they become adults. The rate of obesity in children has steadily increased since the late 1970s^5^, which we now know is creating more and more obese adults at risk for cardiovascular disease.
+Cardiovascular disease is typically thought of as an issue for older adults and can be often overlooked in pediatric care. A groundbreaking, longitudinal study of children called the Bogalusa Heart Study^3^ showed that cardiovascular disease actually begins in childhood. This study showed that children with obesity or hypertension were more likely to carry these issues into adulthood. Even more alarming were the signs of atherosclerosis on autopsies of children as young as eight years old. A more recent study followed older teenagers and young adults and also found that lower cardiovascular health metrics at a young age correlated with higher rates of heart disease in later adulthood^4^. These findings challenge the conventional attitudes that children do not need to follow a healthy diet or can “grow out of” unhealthy habits as they become adults. The rate of obesity in children has steadily increased since the late 1970s^5^, which we now know is creating more and more obese adults at risk for cardiovascular disease.
 
 The Pediatric Heart Network is a consortium of hospitals throughout the world that perform research on topics related to heart disease in children and make their data sets available to the public. The Dyslipidemia of Obesity Intervention in Teens (DO IT!) trial (ClinicalTrials.gov ID NCT02956590) is a randomized, double-blind, placebo-controlled clinical trial evaluating the effects of pitavastatin, a cholesterol-lowering medication. The study planned to follow 354 obese children and teens (10-19 years old) with high cholesterol for two years, but was only able to enroll 119 subjects (59 treatment, 60 placebo). Study measurements included a medical history, physical exam with vital signs, bloodwork, Tanner staging, and vascular studies. Pulse wave velocity (PWV) and carotid IMT (CIMT) measurements are specific vascular studies that can be used as markers for cardiovascular risk and have been shown to correlate with blood pressure (BP) and weight in children^6-8^.
 
@@ -32,7 +32,7 @@ Given the findings of the Bogalusa Heart Study, this study was designed with the
 
 ## Methods {#sec-methods}
 
-Data were imported from [Pediatric Heart Network](https://www.pediatricheartnetwork.org/datasets/?selectedStudy=380). The data were cleaned by removing unnecessary variables. The study aim was to evaluate baseline characteristics as well as for any effects of variable changes at end of study, so the cohort was condensed to include only data from the baseline and 24 month follow up visits. An additional variable was created to classify patients with elevated blood pressure or not as defined by a systolic blood pressure percentile greater than 90. Main outcome variables were defined as CIMT ("Internal") and PWV ("PWV_mean"). Exploration of the baseline data included general characteristics of the cohort and comparisons of the key variables by gender, obesity class and blood pressure class. General correlations were computed between the outcome variables and age, BMI Z score, height, waist circumference, diastolic BP , PWV, beta stiffness, CIMT, total cholesterol, triglycerides, HDL and LDL. Multivariate linear regression was performed for the outcome variables with BMI Z score, obesity class, height, waist circumference, BP class, PWV, CIMT, total cholesterol, triglycerides, HDL and LDL. Univariate linear regression was performed for the outcome variables and LDL with BP class and obesity class. Linear regression modeling was performed to identify potential predictors of the outcome variables. Spearman's correlation and Wilcoxon-t-tests were performed to assess for any relationship between changes in LDL, BP class or obesity class with changes in PWV or CIMT. Significance was defined as p \< 0.05.
+Data were imported from [Pediatric Heart Network](https://www.pediatricheartnetwork.org/datasets/?selectedStudy=380). The data were cleaned by removing unnecessary variables and adjusting column data types needed for testing. The original data set did not include information on treatment assignment, so this study focused on baseline data prior to randomization. Secondary testing was performed to assess for any association between the vascular testing and changes in obesity or BP classification over time, so the cohort was condensed to include only data from the baseline and 24 month follow up visits. An additional variable was created to classify patients with elevated blood pressure or not as defined by a systolic blood pressure percentile greater than 90. Main outcome variables were defined as CIMT ("Internal") and PWV ("PWV_mean"). Exploration of the baseline data included general characteristics of the cohort and comparisons of the key variables by gender, obesity class and blood pressure class. General correlations were computed between the outcome variables and age, BMI Z score, height, waist circumference, diastolic BP , PWV, beta stiffness, CIMT, total cholesterol, triglycerides, HDL and LDL. Multivariate linear regression was performed for the outcome variables with BMI Z score, obesity class, height, waist circumference, BP class, PWV, CIMT, total cholesterol, triglycerides, HDL and LDL. Univariate linear regression was performed for the outcome variables and LDL with BP class and obesity class. Linear regression modeling was performed to identify potential predictors of the outcome variables. Spearman's correlation and Wilcoxon-t-tests were performed to assess for any relationship between changes in LDL, BP class or obesity class with changes in PWV or CIMT. Significance was defined as p \< 0.05.
 
 ```{r}
 library(dplyr)
@@ -82,8 +82,10 @@ Describe your results and include relevant tables, plots, and code/comments used
 demo_table <- demographics |> tbl_summary(include = c(Age, SEX, ETHNIC, HEIGHT_AV, WEIGHT_AV, BMI, bmiz, WCIRCUM_AV, obesity, SYSBPAVG, syspct, DYABPAVG, diaspct, BP_Class), missing = "no") |> modify_header(label = "**Variable**") |> bold_labels()
 demo_table
 
+#Comparing BP percentiles by obesity class
 ggplot(baseline_cohort, aes(x = diaspct, y = syspct, color = obesity, na.rm = TRUE)) + geom_point() + scale_color_discrete(na.translate=FALSE) + geom_smooth(method = "lm")  + labs(title = "Blood Pressure Percentiles By Obesity Class", y = "Systolic BP %tile", x = "Diastolic BP %tile", color = "Obesity")
 
+#Graphical representation of PWV and CIMT Values by gender and BP Class
 cimt_male <- ggplot(subset(baseline_cohort, SEX = Male), aes(CIMT, na.rm = TRUE)) + geom_histogram(fill = "blue") + labs(title = "CIMT In Males")
 cimt_female <- ggplot(subset(baseline_cohort, SEX = Female), aes(CIMT, na.rm = TRUE)) + geom_histogram(fill = "pink") + labs(title = "CIMT In Females")
 cimt_htn <- ggplot(subset(baseline_cohort, BP_Class = elevated), aes(CIMT, na.rm = TRUE)) + geom_histogram(fill = "darkred") + labs(title = "CIMT In High BP")
@@ -96,6 +98,7 @@ pwv_htn <- ggplot(subset(baseline_cohort, BP_Class = elevated), aes(PWV_mean, na
 pwv_bp <- ggplot(subset(baseline_cohort, BP_Class = normal), aes(PWV_mean, na.rm = TRUE)) + geom_histogram(fill = "green") + labs(title = "PWV In Normal BP")
 plot_grid(pwv_male, pwv_female, pwv_htn, pwv_bp)
 
+#LDL Distribution by BP and Obesity Class
 ldl_bp <- ggplot(subset(baseline_cohort, !is.na(BP_Class) & !is.na(LDL_C)), aes(BP_Class, LDL_C)) +
   geom_violin(fill = "lightgreen", draw_quantiles = c(0.25, 0.5, 0.75)) +
   geom_jitter(height = 0, width = 0.1) + labs(title = "LDL Levels By BP Class")
@@ -104,6 +107,7 @@ ldl_obese <- ggplot(subset(baseline_cohort, !is.na(obesity) & !is.na(LDL_C)), ae
   geom_jitter(height = 0, width = 0.1) + labs(title = "LDL Levels By Obesity")
 plot_grid(ldl_bp, ldl_obese, labels = "AUTO")
 
+#BP Distribution by Gender and Obesity
 bp_sex <- ggplot(baseline_cohort, aes(x = SEX, y = SYSBPAVG)) +
   geom_violin(fill = "purple", draw_quantiles = c(0.25, 0.5, 0.75)) +
   theme_bw() + labs(title = "Systolic BP By Sex")
@@ -185,7 +189,7 @@ ldl_lr_merge
 ```
 
 ```{r}
-#Parsnip
+#Parsnip fit
 logit_data <- cohort |> select(SYSBPAVG, DYABPAVG, BP_Class, Age, ETHNIC, SEX, WCIRCUM_AV, HEIGHT_AV, bmiz, Internal, PWV_mean, beta_stiffness, Cholesterol_Total, Triglycerides, HDL_C, LDL_C) |> drop_na()
 
 lr_cls_spec <- linear_reg() |> set_engine("lm")
@@ -254,7 +258,7 @@ plot_grid(bp_change_cimt, obese_change_cimt, ldl_change_cimt, labels = "AUTO")
 ```
 
 ```{r}
-#using Wilcox test over T test because of non-normal data
+#Wilcoxon T test of BMI/LDL/BP changes over time with CIMT and PWV (chosen because of non-normal data)
 w1 <- wilcox.test(pc_PWV_mean ~ bmiz_dir, data = changes2)
 w2 <- wilcox.test(pc_internal ~ bmiz_dir, data = changes2)
 w3 <- wilcox.test(pc_PWV_mean ~ bp_dir, data = changes2)
@@ -268,7 +272,9 @@ wilcox_results
 
 ## Conclusion
 
-This showed an association between elevated BP and PWV measurements in a pediatric cohort. Elevated BP was not associated with CIMT in this cohort, but modeling showed that elevated BP can be a predictor of CIMT. No association was seen between obesity or LDL with PWV or CIMT. The change in BP or BMI over time had no association with changes in PWV or CIMT. This study has some limitations. The use of the study drug or placebo were not released with the data set, so there may be confounders of medical treatment that could not be assessed. As is common in pediatric studies, the cohort was small and stronger associations may have been seen with a larger data set. The study was also completed in 2 years, so this may not have been enough time to see significant changes in the outcome variables.
+This study showed an association between elevated BP and PWV measurements in a pediatric cohort. Elevated BP was not associated with CIMT in this cohort, but modeling showed that elevated BP can be a predictor of CIMT. No association was seen between obesity or LDL with PWV or CIMT. The change in BP or BMI over time had no association with changes in PWV or CIMT.
+
+This study has some limitations. The use of the study drug or placebo were not released with the data set, so there may be confounders of medical treatment that could not be assessed. As is common in pediatric studies, the cohort was small and stronger associations may have been seen with a larger data set. The study was also completed in 2 years, so this may not have been enough time to see significant changes in the outcome variables as in clinical practice, CIMT and PWV testing is often performed at 2-3 year intervals.
 
 ## References
 
