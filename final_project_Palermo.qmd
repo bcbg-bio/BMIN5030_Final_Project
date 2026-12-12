@@ -1,0 +1,295 @@
+---
+title: "Hypertension & Obesity Influences on Pediatric Vascular Health"
+subtitle: "BMIN5030 Final Project"
+author: "Robert Palermo, DO"
+format: html
+editor: visual
+number-sections: true
+embed-resources: true
+---
+
+------------------------------------------------------------------------
+
+## Overview {#sec-overview}
+
+For this project, I will be examining data from the DO IT! Study, which assessed the effects of statin use in children on markers of vascular health. The main hypothesis of the DO IT! study was that cholesterol is the main driver of abnormal vascular testing in children. My study evaluated the associations of high blood pressure and obesity with vascular testing.
+
+My advisors are Michael Goldsmith, MD and Stephon Proctor, PhD, ABPP. Dr. Goldsmith is an Associate Professor of Clinical Anesthesiology and Critical Care, Attending Physician, Anesthesiology and Critical Care Medicine, Children's Hospital of Philadelphia, Director of Cardiac Informatics at CHOP. Dr. Proctor is an Associate Professor of Clinical Psychiatry at the University of Pennsylvania, a clinical child psychologist at Children's Hospital of Philadelphia, a senior fellow in Penn Institute for Biomedical Informatics and Associate Chief Health Informatics Officer for EHR Platform and Innovation at CHOP.
+
+Dr. Goldsmith helped me design my initial study and hypothesis, which was using data from SickBay software used in the cardiac ICU at CHOP. As I worked with the software, I learned that data collection for that project was very time consuming and could not be realistically completed in one semester. I then pivoted to a data set that I used previously, which more aligns with my own clinical interests. Dr. Proctor was available to assist with study design and coding questions.
+
+[Github Site](https://github.com/rpalermo83/BMIN5030_Final_Project_Info.git)
+
+## Introduction {#sec-introduction}
+
+Cardiovascular disease is the leading cause of death in the United States with one person dying every 34 seconds^1^. Aside from deaths, heart disease also causes significant morbidity in patients and is an economic burden, costing \$168 billion in health care services from 2021-2022^2^. There are genetic influences to cardiovascular disease, but the majority of risk factors are related to lifestyle choices, especially obesity, smoking, hypertension (HTN) and high cholesterol.  There has been a focus on addressing these risk factors through preventive care, but the rates of these risks continue to increase^2^.
+
+Cardiovascular disease is typically thought of as an issue for older adults and can be often overlooked in pediatric care. A groundbreaking, longitudinal study of children called the Bogalusa Heart Study^3^ showed that cardiovascular disease actually begins in childhood. This study showed that children with obesity or hypertension were more likely to carry these issues into adulthood. Even more alarming were the signs of atherosclerosis on autopsies of children as young as eight years old. A more recent study followed older teenagers and young adults and also found that lower cardiovascular health metrics at a young age correlated with higher rates of heart disease in later adulthood^4^. These findings challenge the conventional attitudes that children do not need to follow a healthy diet or can “grow out of” unhealthy habits as they become adults. The rate of obesity in children has steadily increased since the late 1970s^5^, which we now know is creating more and more obese adults at risk for cardiovascular disease.
+
+The Pediatric Heart Network is a consortium of hospitals throughout the world that perform research on topics related to heart disease in children and make their data sets available to the public. The Dyslipidemia of Obesity Intervention in Teens (DO IT!) trial (ClinicalTrials.gov ID NCT02956590) is a randomized, double-blind, placebo-controlled clinical trial evaluating the effects of pitavastatin, a cholesterol-lowering medication. The study planned to follow 354 obese children and teens (10-19 years old) with high cholesterol for two years, but was only able to enroll 119 subjects (59 treatment, 60 placebo). Study measurements included a medical history, physical exam with vital signs, bloodwork, Tanner staging, and vascular studies. Pulse wave velocity (PWV) and carotid IMT (CIMT) measurements are specific vascular studies that can be used as markers for cardiovascular risk and have been shown to correlate with blood pressure (BP) and weight in children^6-8^.
+
+Given the findings of the Bogalusa Heart Study, this study was designed with the hyopthesis that obesity and hypertension are more significant drivers of cardiovascular disease in children than high cholesterol.
+
+## Methods {#sec-methods}
+
+Data were imported from [Pediatric Heart Network](https://www.pediatricheartnetwork.org/datasets/?selectedStudy=380). The data were cleaned by removing unnecessary variables and adjusting column data types needed for testing. The original data set did not include information on treatment assignment, so this study focused on baseline data prior to randomization. Secondary testing was performed to assess for any association between the vascular testing and changes in obesity or BP classification over time, so the cohort was condensed to include only data from the baseline and 24 month follow up visits. An additional variable was created to classify patients with elevated blood pressure or not as defined by a systolic blood pressure percentile greater than 90. Main outcome variables were defined as CIMT ("Internal") and PWV ("PWV_mean"). Exploration of the baseline data included general characteristics of the cohort and comparisons of the key variables by gender, obesity class and blood pressure class. General correlations were computed between the outcome variables and age, BMI Z score, height, waist circumference, diastolic BP , PWV, beta stiffness, CIMT, total cholesterol, triglycerides, HDL and LDL. Multivariate linear regression was performed for the outcome variables with BMI Z score, obesity class, height, waist circumference, BP class, PWV, CIMT, total cholesterol, triglycerides, HDL and LDL. Univariate linear regression was performed for the outcome variables and LDL with BP class and obesity class. Linear regression modeling was performed to identify potential predictors of the outcome variables. Spearman's correlation and Wilcoxon-t-tests were performed to assess for any relationship between changes in LDL, BP class or obesity class with changes in PWV or CIMT. Significance was defined as p \< 0.05.
+
+```{r}
+library(dplyr)
+library(cowplot)
+library(tidyverse)
+library(broom)
+library(parsnip)
+library(dotwhisker)
+library(gtsummary)
+library(gt)
+library(broom.helpers)
+library(labelled)
+library(knitr)
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+```
+
+```{r}
+##Importing and Cleaning Data
+doit_data <- read.csv("~/Library/CloudStorage/OneDrive-Personal/Informatics Classes/5030 Data Science/Final Project/DoIt Data/Data/main_results.csv")
+
+
+##remove uneccesary columns, keeping baseline & final visit data, adjusting data types
+cohort <- doit_data |> select(c(Blind_id, VISNAME, VISAge, VISFAge, SEX, ETHNIC, HEIGHT_AV, WEIGHT_AV, BMI, bmiz, change_bmiz, pc_bmiz, WCIRCUM_AV, obesity, SYSBPAVG, syspct, DYABPAVG, diaspct, change_syspct, pc_syspct, Tot_Chol_mg_dl, Cholesterol_Total, HDL_C_mg_dl, HDL_C, LDL_C, calculated_LDL_C, direct_LDL_mg_dl, change_LDL_C, pc_LDL_C, Trigly_mg_dl, Triglycerides, PWV_mean, change_PWV_mean, pc_PWV_mean, Internal, change_internal, pc_internal, beta_stiffness, cas_index)) |> filter(grepl("Baseline", VISNAME) | grepl("24 Month Follow Up", VISNAME)) |> mutate(Age = coalesce(VISAge, VISFAge)) |> relocate(Age, .after = VISNAME) |> select(!c(VISAge, VISFAge))
+cohort <- cohort |> mutate(Blind_id = as.factor(Blind_id), VISNAME = factor(VISNAME, levels = c("Baseline", "24 Month Follow Up")), SEX = factor(SEX), ETHNIC = factor(ETHNIC), obesity = factor(obesity, levels = c("No", "Yes")), CIMT = Internal, BP_Class = factor(if_else(syspct >= 90, "elevated", "normal"), levels = c("normal", "elevated")))
+head(cohort) 
+
+#split cohorts by baseline and final visits
+baseline_cohort <- cohort |> filter(grepl("Baseline", VISNAME))
+final_cohort <- cohort |> filter(grepl("24 Month Follow Up", VISNAME))
+
+#Make smaller DFs of specific data
+demographics <- baseline_cohort |> select(c(Blind_id, VISNAME, Age, SEX, ETHNIC, HEIGHT_AV, WEIGHT_AV, BMI, bmiz, WCIRCUM_AV, obesity, SYSBPAVG, syspct, DYABPAVG, diaspct, BP_Class))
+
+labs <- cohort |> select(c(Blind_id, Tot_Chol_mg_dl, Cholesterol_Total, HDL_C_mg_dl, HDL_C, LDL_C, calculated_LDL_C, direct_LDL_mg_dl, Trigly_mg_dl, Triglycerides))
+
+vascular <- cohort |> select(c(Blind_id, PWV_mean, change_PWV_mean, pc_PWV_mean, Internal, change_internal, pc_internal, beta_stiffness, cas_index))
+
+changes <- cohort |> select(c(change_bmiz, pc_bmiz, change_syspct, pc_syspct, change_PWV_mean, pc_PWV_mean, change_internal, pc_internal, change_LDL_C, pc_LDL_C)) 
+```
+
+## Results {#sec-results}
+
+Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
+
+```{r}
+##Cohort key features
+demo_table <- demographics |> tbl_summary(include = c(Age, SEX, ETHNIC, HEIGHT_AV, WEIGHT_AV, BMI, bmiz, WCIRCUM_AV, obesity, SYSBPAVG, syspct, DYABPAVG, diaspct, BP_Class), missing = "no") |> modify_header(label = "**Variable**") |> bold_labels()
+demo_table
+
+#Comparing BP percentiles by obesity class
+ggplot(baseline_cohort, aes(x = diaspct, y = syspct, color = obesity, na.rm = TRUE)) + geom_point() + scale_color_discrete(na.translate=FALSE) + geom_smooth(method = "lm")  + labs(title = "Blood Pressure Percentiles By Obesity Class", y = "Systolic BP %tile", x = "Diastolic BP %tile", color = "Obesity")
+
+#Graphical representation of PWV and CIMT Values by gender and BP Class
+cimt_male <- ggplot(subset(baseline_cohort, SEX = Male), aes(CIMT, na.rm = TRUE)) + geom_histogram(fill = "blue") + labs(title = "CIMT In Males")
+cimt_female <- ggplot(subset(baseline_cohort, SEX = Female), aes(CIMT, na.rm = TRUE)) + geom_histogram(fill = "pink") + labs(title = "CIMT In Females")
+cimt_htn <- ggplot(subset(baseline_cohort, BP_Class = elevated), aes(CIMT, na.rm = TRUE)) + geom_histogram(fill = "darkred") + labs(title = "CIMT In High BP")
+cimt_bp <- ggplot(subset(baseline_cohort, BP_Class = normal), aes(CIMT, na.rm = TRUE)) + geom_histogram(fill = "green") + labs(title = "CIMT In Normal BP")
+plot_grid(cimt_male, cimt_female, cimt_htn, cimt_bp)
+
+pwv_male <- ggplot(subset(baseline_cohort, SEX = Male), aes(PWV_mean, na.rm = TRUE)) + geom_histogram(fill = "blue") + labs(title = "PWV In Males")
+pwv_female <- ggplot(subset(baseline_cohort, SEX = Female), aes(PWV_mean, na.rm = TRUE)) + geom_histogram(fill = "pink") + labs(title = "PWV In Females")
+pwv_htn <- ggplot(subset(baseline_cohort, BP_Class = elevated), aes(PWV_mean, na.rm = TRUE)) + geom_histogram(fill = "darkred") + labs(title = "PWV In High BP")
+pwv_bp <- ggplot(subset(baseline_cohort, BP_Class = normal), aes(PWV_mean, na.rm = TRUE)) + geom_histogram(fill = "green") + labs(title = "PWV In Normal BP")
+plot_grid(pwv_male, pwv_female, pwv_htn, pwv_bp)
+
+#LDL Distribution by BP and Obesity Class
+ldl_bp <- ggplot(subset(baseline_cohort, !is.na(BP_Class) & !is.na(LDL_C)), aes(BP_Class, LDL_C)) +
+  geom_violin(fill = "lightgreen", draw_quantiles = c(0.25, 0.5, 0.75)) +
+  geom_jitter(height = 0, width = 0.1) + labs(title = "LDL Levels By BP Class")
+ldl_obese <- ggplot(subset(baseline_cohort, !is.na(obesity) & !is.na(LDL_C)), aes(obesity, LDL_C)) +
+  geom_violin(fill = "steelblue", draw_quantiles = c(0.25, 0.5, 0.75)) +
+  geom_jitter(height = 0, width = 0.1) + labs(title = "LDL Levels By Obesity")
+plot_grid(ldl_bp, ldl_obese, labels = "AUTO")
+
+#BP Distribution by Gender and Obesity
+bp_sex <- ggplot(baseline_cohort, aes(x = SEX, y = SYSBPAVG)) +
+  geom_violin(fill = "purple", draw_quantiles = c(0.25, 0.5, 0.75)) +
+  theme_bw() + labs(title = "Systolic BP By Sex")
+bp_obese <- ggplot(subset(baseline_cohort, !is.na(obesity) & !is.na(SYSBPAVG)), aes(x = obesity, y = SYSBPAVG)) +
+  geom_violin(fill = "orange", draw_quantiles = c(0.25, 0.5, 0.75)) +
+  theme_bw() + labs(title = "Systolic BP By Obesity Class")
+plot_grid(bp_sex, bp_obese, labels = "AUTO")
+```
+
+```{r}
+#evaluating assocation of BP with other markers 
+cor_vars <- c("Age", "bmiz", "HEIGHT_AV",
+              "WCIRCUM_AV", "DYABPAVG", "PWV_mean", "beta_stiffness", "Internal", "Cholesterol_Total", "Triglycerides", "HDL_C", "LDL_C")
+bp_cor <- cor(baseline_cohort[, cor_vars], baseline_cohort$SYSBPAVG,
+              use = "pairwise.complete.obs")
+bp_cor
+
+#looking at BP & Obesity vs CIMT and PWV
+bp_CIMT <- ggplot(baseline_cohort, aes(x = Internal, y = SYSBPAVG)) +
+  geom_point(color = "seagreen") +
+  geom_smooth(method = "lm") +
+  theme_bw() + labs(title = "Systolic BP vs CIMT")
+bp_PWV <- ggplot(baseline_cohort, aes(x = PWV_mean, y = SYSBPAVG)) +
+  geom_point(color = "royalblue") +
+  geom_smooth(method = "lm") +
+  theme_bw() + labs(title = "Systolic BP vs PWV")
+plot_grid(bp_CIMT, bp_PWV, labels = "AUTO")
+
+obese_CIMT <- ggplot(baseline_cohort, aes(x = Internal, y = BMI)) +
+  geom_point(color = "seagreen") +
+  geom_smooth(method = "lm") +
+  theme_bw() + labs(title = "BMI vs CIMT")
+obese_PWV <- ggplot(baseline_cohort, aes(x = PWV_mean, y = BMI)) +
+  geom_point(color = "royalblue") +
+  geom_smooth(method = "lm") +
+  theme_bw() + labs(title = "BMI vs PWV")
+plot_grid(obese_CIMT, obese_PWV, labels = "AUTO")
+
+#LR models
+pwv_lr <- lm(PWV_mean ~ bmiz + obesity + WCIRCUM_AV + HEIGHT_AV + BP_Class + beta_stiffness + Internal + Cholesterol_Total + Triglycerides + HDL_C + LDL_C, data = baseline_cohort)
+pwv_lr_table <- pwv_lr |> tbl_regression()
+pwv_lr_table
+
+bp_cimt_lr<- lm(Internal ~ BP_Class, data = baseline_cohort)
+bp_cimtlr_table <- bp_cimt_lr |> tbl_regression()
+bp_cimtlr_table
+
+bp_pwv_lr <- lm(PWV_mean ~ BP_Class, data = baseline_cohort)
+bp_pwvlr_table <- bp_pwv_lr |> tbl_regression()
+
+cimt_lr <- lm(Internal ~ bmiz + obesity + WCIRCUM_AV + HEIGHT_AV + BP_Class + PWV_mean + beta_stiffness + Cholesterol_Total + Triglycerides + HDL_C + LDL_C, data = baseline_cohort)
+cimt_lr_table <- cimt_lr |> tbl_regression()
+
+obese_pwv_lr <- lm(PWV_mean ~ obesity, data = baseline_cohort)
+obese_pwvlr_table <- obese_pwv_lr |> tbl_regression()
+
+obese_cimt_lr <- glm(Internal ~ obesity, data = baseline_cohort)
+obese_cimtlr_table <- obese_cimt_lr |> tbl_regression()
+
+ldl_pwv_lr <- lm(PWV_mean ~ LDL_C, data = baseline_cohort)
+ldl_pwvlr_table <- ldl_pwv_lr |> tbl_regression()
+
+ldl_cimt_lr <- glm(Internal ~ LDL_C, data = baseline_cohort)
+ldl_cimtlr_table <- ldl_cimt_lr |> tbl_regression()
+
+total_lr_merge <- tbl_merge(tbls = list(pwv_lr_table, cimt_lr_table),
+    tab_spanner = c("**PWV**", "**CIMT**"))
+total_lr_merge
+bp_lr_merge <- tbl_merge(tbls = list(bp_pwvlr_table, bp_cimtlr_table),
+                            tab_spanner = c("**PWV**", "**CIMT**"))
+bp_lr_merge
+obese_lr_merge <- tbl_merge(tbls = list(obese_pwvlr_table, obese_cimtlr_table),
+                            tab_spanner = c("**PWV**", "**CIMT**"))
+obese_lr_merge
+
+ldl_lr_merge <- tbl_merge(tbls = list(ldl_pwvlr_table, ldl_cimtlr_table),
+                            tab_spanner = c("**PWV**", "**CIMT**"))
+ldl_lr_merge
+```
+
+```{r}
+#Parsnip fit
+logit_data <- cohort |> select(SYSBPAVG, DYABPAVG, BP_Class, Age, ETHNIC, SEX, WCIRCUM_AV, HEIGHT_AV, bmiz, Internal, PWV_mean, beta_stiffness, Cholesterol_Total, Triglycerides, HDL_C, LDL_C) |> drop_na()
+
+lr_cls_spec <- linear_reg() |> set_engine("lm")
+
+pwvlr_cls_fit <- lr_cls_spec |>
+  fit(PWV_mean ~ ., data = logit_data)
+tidy(pwvlr_cls_fit)
+
+tidy(pwvlr_cls_fit) |>
+  dwplot(dot_args = list(size = 2, color = "black"),
+         whisker_args = list(color = "black"),
+         vline = geom_vline(xintercept = 0, colour = "grey50", linetype = 2)) +
+  theme_bw() + labs(title = "Mean PWV Predictors")
+
+glance(pwvlr_cls_fit)
+
+cimtlr_cls_fit <- lr_cls_spec |>
+  fit(Internal ~ ., data = logit_data)
+tidy(cimtlr_cls_fit)
+
+tidy(cimtlr_cls_fit) |>
+  dwplot(dot_args = list(size = 2, color = "black"),
+         whisker_args = list(color = "black"),
+         vline = geom_vline(xintercept = 0, colour = "grey50", linetype = 2)) +
+  theme_bw() + labs(title = "CIMT Predictors")
+glance(cimtlr_cls_fit)
+
+```
+
+```{r}
+#Assessing influence of BMI & BP change through study
+bp_change <- ggplot(changes, aes(x = change_syspct)) + geom_histogram(fill = "rosybrown", bins = 30) + theme_bw() + labs(title = "Changes in SBP Percentile", x = "SBP Percentile Change (%)")
+bmiz_change <- ggplot(changes, aes(x = change_bmiz)) + geom_histogram(binwidth = 0.1, fill = "turquoise") + theme_bw() + labs(title = "Changes in BMI Z Score", x = "BMIz Change")
+
+bmi_pwv_change <- ggplot(changes, aes(x = change_bmiz, y = pc_PWV_mean)) + geom_point(color = "slateblue") + geom_smooth(method = "lm") + theme_bw() + labs(title = "Changes in BMI vs PWV", x = "BMIz Change", y = "Mean PWV Change (%)")
+bmi_cimt_change <- ggplot(changes, aes(x = change_bmiz, y = pc_internal)) + geom_point(color = "darkseagreen3") + geom_smooth(method = "lm") + theme_bw() + labs(title = "Changes in BMI vs CIMT", x = "BMIz Change", y = "CIMT Change (%)")
+
+bp_pwv_change <- ggplot(changes, aes(x = change_syspct, y = pc_PWV_mean)) + geom_point(color = "slateblue") + geom_smooth(method = "lm") + theme_bw() + labs(title = "Changes in BP vs PWV", x = "BP Percentile Change", y = "Mean PWV Change (%)")
+bp_cimt_change <- ggplot(changes, aes(x = change_syspct, y = pc_internal)) + geom_point(color = "darkseagreen3") + geom_smooth(method = "lm") + theme_bw() + labs(title = "Changes in BP vs CIMT", x = "BP Percentile Change", y = "CIMT Change (%)")
+
+plot_grid(bp_change, bmiz_change, labels = "AUTO")
+plot_grid(bmi_pwv_change, bmi_cimt_change, labels = "AUTO")
+plot_grid(bp_pwv_change, bp_cimt_change, labels = "AUTO")
+
+c1 <- cor(changes$change_bmiz, changes$pc_PWV_mean, use = "complete.obs", method = "spearman") #used spearman because of outliers
+c2 <- cor(changes$change_bmiz, changes$pc_internal, use = "complete.obs", method = "spearman")
+c3 <- cor(changes$change_syspct, changes$pc_PWV_mean, use = "complete.obs", method = "spearman")
+c4 <- cor(changes$change_syspct, changes$pc_internal, use = "complete.obs", method = "spearman")
+c5 <- cor(changes$pc_LDL_C, changes$pc_PWV_mean, use = "complete.obs", method = "spearman")
+c6 <- cor(changes$pc_LDL_C, changes$pc_internal, use = "complete.obs", method = "spearman")
+
+changes_matrix <- matrix(c(c1, c2, c3, c4, c5, c6), dimnames = list(c("BMI vs PWV", "BMI vs CIMT", "BP vs PWV", "BP vs CIMT", "LDL vs PWV", "LDL vs CIMT"),"Correlation"), ncol = 1)
+changes_matrix
+
+changes2 <- changes |> mutate(bmiz_dir = factor(if_else(change_bmiz < 0, "decreased", "increased/same"), levels = c("increased/same", "decreased")), bp_dir = factor(if_else(change_syspct < 0, "decreased", "increased/same"), levels = c("increased/same", "decreased")), ldl_dir = factor(if_else(change_LDL_C < 0, "decreased", "increased/same"), levels = c("increased/same", "decreased"))) |> drop_na(bmiz_dir, change_syspct, bp_dir, change_LDL_C, ldl_dir, pc_PWV_mean) 
+
+
+obese_change_pwv <- ggplot(changes2, aes(x = bmiz_dir, y = pc_PWV_mean)) + geom_violin(fill = "slateblue", draw_quantiles = c(0.25, 0.5, 0.75)) + theme_bw() + labs(title = "Changes in BMI vs PWV", y = "PWV Change (%)", x = "BMI Change")
+obese_change_cimt <- ggplot(changes2, aes(x = bmiz_dir, y = pc_internal)) + geom_violin(fill = "darkseagreen3", draw_quantiles = c(0.25, 0.5, 0.75)) + theme_bw() + labs(title = "Changes in BMI vs CIMT", y = "CIMT Change (%)", x = "BMI Change")
+bp_change_pwv <- ggplot(changes2, aes(x = bp_dir, y = pc_PWV_mean)) + geom_violin(fill = "slateblue", draw_quantiles = c(0.25, 0.5, 0.75)) + theme_bw() + labs(title = "Changes in BP vs PWV", y = "PWV Change (%)", x = "BP Change")
+bp_change_cimt <- ggplot(changes2, aes(x = bp_dir, y = pc_internal)) + geom_violin(fill = "darkseagreen3", draw_quantiles = c(0.25, 0.5, 0.75)) + theme_bw() + labs(title = "Changes in BP vs CIMT", y = "CIMT Change (%)", x = "BP Change")
+ldl_change_pwv <- ggplot(changes2, aes(x = ldl_dir, y = pc_internal)) + geom_violin(fill = "slateblue", draw_quantiles = c(0.25, 0.5, 0.75)) + theme_bw() + labs(title = "Changes in LDL vs PWV", y = "PWV Change (%)", x = "LDL Change")
+ldl_change_cimt <- ggplot(changes2, aes(x = ldl_dir, y = pc_internal)) + geom_violin(fill = "darkseagreen3", draw_quantiles = c(0.25, 0.5, 0.75)) + theme_bw() + labs(title = "Changes in LDL vs CIMT", y = "CIMT Change (%)", x = "LDL Change")
+plot_grid(bp_change_pwv, obese_change_pwv, ldl_change_pwv, labels = "AUTO")
+plot_grid(bp_change_cimt, obese_change_cimt, ldl_change_cimt, labels = "AUTO")
+```
+
+```{r}
+#Wilcoxon T test of BMI/LDL/BP changes over time with CIMT and PWV (chosen because of non-normal data)
+w1 <- wilcox.test(pc_PWV_mean ~ bmiz_dir, data = changes2)
+w2 <- wilcox.test(pc_internal ~ bmiz_dir, data = changes2)
+w3 <- wilcox.test(pc_PWV_mean ~ bp_dir, data = changes2)
+w4 <- wilcox.test(pc_internal ~ bp_dir, data = changes2)
+w5 <- wilcox.test(pc_PWV_mean ~ ldl_dir, data = changes2)
+w6 <- wilcox.test(pc_internal ~ ldl_dir, data = changes2)
+
+wilcox_results <- bind_rows(tidy(w1) |> mutate(comparison = "PWV vs BMI"), tidy(w2) |> mutate(comparison = "CIMT vs BMI"), tidy(w3) |> mutate(comparison = "PWV vs BP"), tidy(w4) |> mutate(comparison = "CIMT vs BP"), tidy(w5) |> mutate(comparison = "PWV vs LDL"), tidy(w6) |> mutate(comparison = "CIMT vs LDL")) |> select(comparison, statistic, p.value) |> gt() |> cols_label(comparison = "Comparison", p.value = "p Value", statistic = "Statistic")
+wilcox_results
+```
+
+## Conclusion
+
+This study showed an association between elevated BP and PWV measurements in a pediatric cohort. Elevated BP was not associated with CIMT in this cohort, but modeling showed that elevated BP can be a predictor of CIMT. No association was seen between obesity or LDL with PWV or CIMT. The change in BP or BMI over time had no association with changes in PWV or CIMT.
+
+This study has some limitations. The use of the study drug or placebo were not released with the data set, so there may be confounders of medical treatment that could not be assessed. As is common in pediatric studies, the cohort was small and stronger associations may have been seen with a larger data set. The study was also completed in 2 years, so this may not have been enough time to see significant changes in the outcome variables as in clinical practice, CIMT and PWV testing is often performed at 2-3 year intervals.
+
+## References
+
+1\. National Center for Health Statistics. Multiple Cause of Death 2018–2023 on CDC WONDER Database. Accessed March 28, 2026. https://wonder.cdc.gov/mcd.html
+
+2\. Palaniappan LP, Allen NB, Almarzooq ZI, et al. 2026 Heart Disease and Stroke Statistics: A Report of US and Global Data From the American Heart Association. *Circulation*. Mar 3 2026;153(9):e275–e906. doi:10.1161/CIR.0000000000001412
+
+3\. Lai CC, Sun D, Cen R, et al. Impact of long-term burden of excessive adiposity and elevated blood pressure from childhood on adulthood left ventricular remodeling patterns: the Bogalusa Heart Study. *J Am Coll Cardiol*. Oct 14 2014;64(15):1580–7. doi:10.1016/j.jacc.2014.05.072
+
+4\. Perak AM, Ning H, Khan SS, et al. Associations of Late Adolescent or Young Adult Cardiovascular Health With Premature Cardiovascular Disease and Mortality. *J Am Coll Cardiol*. Dec 8 2020;76(23):2695–2707. doi:10.1016/j.jacc.2020.10.002
+
+5\. Noiman AN FC, Saif NT, Afful J. Prevalence of overweight, obesity, and severe obesity among children and adolescents ages 2–19 years: United States, 1963–1965 through August 2021–August 2023. *NCHS Health E-Stat*. 2025 2025;112(Feb):1–7.
+
+6\. Kulsum-Mecci N, Goss C, Kozel BA, Garbutt JM, Schechtman KB, Dharnidharka VR. Effects of Obesity and Hypertension on Pulse Wave Velocity in Children. *J Clin Hypertens (Greenwich)*. Mar 2017;19(3):221–226. doi:10.1111/jch.12892
+
+7\. Savant JD, Furth SL, Meyers KE. Arterial Stiffness in Children: Pediatric Measurement and Considerations. *Pulse (Basel)*. May 2014;2(1-4):69–80. doi:10.1159/000374095
+
+8\. Sorof JM, Alexandrov AV, Cardwell G, Portman RJ. Carotid artery intimal-medial thickness and left ventricular hypertrophy in children with elevated blood pressure. *Pediatrics*. Jan 2003;111(1):61–6. doi:10.1542/peds.111.1.61
