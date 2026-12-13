@@ -48,7 +48,7 @@ Depression and anxiety symptoms can affect daily functioning, and cognitive proc
 
 Depression and anxiety frequently co-occur, making it important to consider their potentially overlapping associations with cognitive performance (Dotson et al., 2014). Examining these symptoms together may provide a more complete understanding of how each relates to cognition, rather than attributing an observed association to one symptom dimension when it may partly reflect their shared variation.
 
-In this project, depressive and anxiety symptoms are measured using the Patient Health Questionnaire-9 (PHQ-9; Kroenke et al., 2001) and Generalized Anxiety Disorder-7 (GAD-7; Spitzer et al., 2006), respectively. These measures serve as predictors of cognitive performance, which is assessed using the NIH Toolbox Picture Sequence Memory and Flanker Inhibitory Control and Attention scores to represent memory and executive functioning, respectively (Weintraub et al., 2014). Age and sex are included as demographic covariates in the regression models to account for potential differences in cognitive performance associated with these characteristics. These measures are used to address the research questions below:
+In this project, depressive and anxiety symptoms are measured using the Patient Health Questionnaire-9 (PHQ-9; Kroenke et al., 2001) and Generalized Anxiety Disorder-7 (GAD-7; Spitzer et al., 2006), respectively. These measures serve as predictors of cognitive performance, assessed using the NIH Toolbox Picture Sequence Memory and Flanker Inhibitory Control and Attention scores to represent memory and executive functioning, respectively (Weintraub et al., 2014). Picture Sequence Memory measures episodic memory, while the Flanker task assesses executive function, specifically inhibitory control and attention. I selected these two tests because they directly correspond to the cognitive domains examined in the research questions. Although the NIH Toolbox includes additional cognitive tests, I limited the analysis to these two to keep the number of statistical tests manageable and maintain a focused scope. Age and sex are included as demographic covariates in the regression models to account for potential differences in cognitive performance associated with these characteristics. These measures are used to address the research questions below:
 
 - **RQ1:** Is depressive symptom severity (PHQ-9) associated with memory and executive-function performance among healthy adults?
 - **RQ2:** Is anxiety symptom severity (GAD-7) associated with memory and executive-function performance among healthy adults?
@@ -74,7 +74,7 @@ This project used four phenotype tables from the OpenNeuro NIMH Healthy Research
 
 ### 3.1 Loading Packages and Retrieving Data
 
-First, the `tidyverse` package was loaded for data cleaning and plotting, and `broom` for tidying regression output. The four phenotype tables were read directly from OpenNeuro using version-pinned links (dataset version 2.1.0), so rendering this report requires an internet connection. The dataset's `-999` code, the BIDS-style `n/a`, and `NA` were all converted to missing values on import, so they would not be treated as actual scores in the analyses. I also checked the structure of each table, counted records by visit, and inspected the gender coding before recoding variables.
+First, the `tidyverse` package was loaded for data cleaning and plotting, and `broom` for tidying regression output. The four phenotype tables were read directly from OpenNeuro using version-pinned links (dataset version 2.1.0), so rendering this report requires an internet connection. The dataset's `-999` code, the BIDS-style `n/a`, and `NA` were all converted to missing values on import, so they would not be treated as actual scores in the analyses. I also checked the structure of each table, counted records by visit, and inspected the coding of the sex variable (named `GENDER` in the dataset) before recoding variables.
 
 ```{r}
 # Load tidyverse for data import, cleaning, and manipulation
@@ -470,7 +470,7 @@ desc_stats
 
 Descriptive statistics were calculated for depressive symptoms, anxiety symptoms, memory performance, and executive-function performance. The mean PHQ-9 score was `r round(desc_stats$mean_PHQ9, 2)` (SD = `r round(desc_stats$sd_PHQ9, 2)`), while the mean GAD-7 score was `r round(desc_stats$mean_GAD7, 2)` (SD = `r round(desc_stats$sd_GAD7, 2)`). The mean Picture Sequence Memory score was `r round(desc_stats$mean_Memory, 2)` (SD = `r round(desc_stats$sd_Memory, 2)`), and the mean Flanker Inhibitory Control and Attention score was `r round(desc_stats$mean_ExecutiveFunction, 2)` (SD = `r round(desc_stats$sd_ExecutiveFunction, 2)`).
 
-Overall, depressive and anxiety symptom scores were relatively low in this sample, with both measures with maximum scores of 5 (PHQ-9) and 6 (GAD-7).
+Overall, depressive and anxiety symptom scores were relatively low in this sample, with both measures with maximum scores of 5 on the PHQ-9 and 6 on the GAD-7.
 
 ```{r}
 # Histograms of PHQ-9 and GAD-7 scores to show the restricted range
@@ -510,9 +510,28 @@ analysis_complete %>%
 
 Both distributions are strongly right-skewed, with most participants scoring 0 or 1. This is consistent with the dataset's screening criteria, which exclude volunteers with a history of depression or other significant mental health conditions requiring treatment (Nugent et al., 2022).
 
+```{r}
+# Compare the observed scores with the standard screening cutoff of 10
+# (and a more lenient cutoff of 5) to see whether group comparisons are possible
+# Stored in an object so inline R can pull values from it
+cutoff_check <- analysis_complete %>%
+  summarise(
+    max_PHQ9 = max(PHQ9),
+    max_GAD7 = max(GAD7),
+    n_PHQ9_ge10 = sum(PHQ9 >= 10),
+    n_GAD7_ge10 = sum(GAD7 >= 10),
+    n_PHQ9_ge5 = sum(PHQ9 >= 5),
+    n_GAD7_ge5 = sum(GAD7 >= 5)
+  )
+
+cutoff_check
+```
+
+A score of 10 or greater is the commonly used cutoff for a positive screen on both measures (Kroenke et al., 2001; Spitzer et al., 2006). However, these measures are screening tools rather than diagnostic instruments and were not interpreted as diagnoses in this study. None of the 89 participants reached this threshold on either measure: the highest PHQ-9 score was 5, and the highest GAD-7 score was 6. Even a more lenient cutoff of 5 would have identified only 2 participants on the PHQ-9 and 1 on the GAD-7, too few for meaningful group comparisons. Because no participants screened positive at the standard cutoff, screening-positive and screening-negative groups could not be compared. Symptom severity was therefore analyzed as a continuous variable throughout.
+
 #### 4.1.1 Participant Demographics
 
-Next, we summarized who the participants are using age and gender. Age was described using the mean, standard deviation, and range, while gender was summarized using frequencies and percentages.
+Next, we summarized who the participants are using age and sex. Age was described using the mean, standard deviation, and range, while sex was summarized using frequencies and percentages.
 
 ```{r}
 # Age summary
@@ -527,21 +546,21 @@ age_summary <- analysis_complete %>%
 
 age_summary
 
-# Gender summary
-gender_summary <- analysis_complete %>%
+# Sex summary
+sex_summary <- analysis_complete %>%
   count(Sex) %>%
   mutate(
     Percentage = round(n / sum(n) * 100, 1)
   )
 
-gender_summary
+sex_summary
 ```
 
-**Interpretation:** The final complete-case sample consisted of `r nrow(analysis_complete)` participants, with a mean age of `r age_summary$Mean_Age` years (SD = `r age_summary$SD_Age`; range = `r age_summary$Min_Age`–`r age_summary$Max_Age`). Regarding gender, `r gender_summary$n[1]` participants (`r gender_summary$Percentage[1]`%) were coded as `r as.character(gender_summary$Sex[1])`, while `r gender_summary$n[2]` participants (`r gender_summary$Percentage[2]`%) were coded as `r as.character(gender_summary$Sex[2])`.
+**Interpretation:** The final complete-case sample consisted of `r nrow(analysis_complete)` participants, with a mean age of `r age_summary$Mean_Age` years (SD = `r age_summary$SD_Age`; range = `r age_summary$Min_Age`–`r age_summary$Max_Age`). Regarding sex, `r sex_summary$n[1]` participants (`r sex_summary$Percentage[1]`%) were coded as `r as.character(sex_summary$Sex[1])`, while `r sex_summary$n[2]` participants (`r sex_summary$Percentage[2]`%) were coded as `r as.character(sex_summary$Sex[2])`.
 
 ### 4.2 Scatterplot Visualizations
 
-Before conducting statistical analyses, let's visually examined the relationships between depressive and anxiety symptoms and cognitive performance. Four scatterplots were generated to examine each symptom-outcome combination. Because PHQ-9 and GAD-7 scores are discrete integer values, horizontal jittering was applied to reduce point overlap. Each plot also includes a linear regression trend line with a 95% confidence band.
+Before conducting statistical analyses, we visually examined the relationships between depressive and anxiety symptoms and cognitive performance. Four scatterplots were generated to examine each symptom-outcome combination. Because PHQ-9 and GAD-7 scores are discrete integer values, horizontal jittering was applied to reduce point overlap. Each plot also includes a linear regression trend line with a 95% confidence band.
 
 #### 4.2.1 Depressive Symptoms and Memory Performance Plot
 
@@ -711,6 +730,8 @@ spearman_results
 
 The largest absolute Spearman correlation was \|rho\| = `r apa(max(abs(spearman_results$rho)))`, and the smallest p-value was `r apa(min(spearman_results$p_value))`. `r if (all(spearman_results$p_value > .05)) "None reached statistical significance, matching the Pearson results." else "At least one reached statistical significance, unlike the Pearson results; see the table above."`
 
+Eight correlation tests were run in total (four Pearson and four Spearman). The Spearman tests repeat the same four symptom-outcome comparisons as a sensitivity check rather than testing new hypotheses, and none of the Pearson tests was statistically significant (all p \> .05), so a multiple-comparison adjustment such as Holm's method could not have changed any conclusion. Results are therefore reported with unadjusted p-values.
+
 Because the motivation for including both symptom measures in the same model is their overlap, the correlation between PHQ-9 and GAD-7 scores is also examined, along with variance inflation factors (VIFs) for the regression predictors.
 
 ```{r}
@@ -837,51 +858,11 @@ bind_rows(
   )
 ```
 
-**Memory model.** The overall regression model was not statistically significant, `r f_txt(memory_model)`, and explained approximately `r round(summary(memory_model)$r.squared * 100, 1)`% of the variance in memory scores (R² = `r apa(summary(memory_model)$r.squared)`). Neither PHQ-9 score (`r coef_txt(memory_model, "PHQ9")`) nor GAD-7 score (`r coef_txt(memory_model, "GAD7")`) was a statistically significant predictor of memory performance after adjusting for age and gender.
+**Memory model.** The overall regression model was not statistically significant, `r f_txt(memory_model)`, and explained approximately `r round(summary(memory_model)$r.squared * 100, 1)`% of the variance in memory scores (R² = `r apa(summary(memory_model)$r.squared)`). Neither PHQ-9 score (`r coef_txt(memory_model, "PHQ9")`) nor GAD-7 score (`r coef_txt(memory_model, "GAD7")`) was a statistically significant predictor of memory performance after adjusting for age and sex.
 
-**Executive-function model.** The overall regression model was also not statistically significant, `r f_txt(executive_model)`, and explained approximately `r round(summary(executive_model)$r.squared * 100, 1)`% of the variance in executive-function scores (R² = `r apa(summary(executive_model)$r.squared)`). Neither PHQ-9 score (`r coef_txt(executive_model, "PHQ9")`) nor GAD-7 score (`r coef_txt(executive_model, "GAD7")`) was a statistically significant predictor of executive-function performance after adjusting for age and gender.
+**Executive-function model.** The overall regression model was also not statistically significant, `r f_txt(executive_model)`, and explained approximately `r round(summary(executive_model)$r.squared * 100, 1)`% of the variance in executive-function scores (R² = `r apa(summary(executive_model)$r.squared)`). Neither PHQ-9 score (`r coef_txt(executive_model, "PHQ9")`) nor GAD-7 score (`r coef_txt(executive_model, "GAD7")`) was a statistically significant predictor of executive-function performance after adjusting for age and sex.
 
-Overall, neither regression model was statistically significant. The results therefore did not provide statistically significant evidence that depressive or anxiety symptom severity was independently associated with memory or executive-function performance after accounting for the other symptom measure, age, and gender.
-
-### 4.4 Exploratory Binary Screening Analysis
-
-In addition to analyzing PHQ-9 and GAD-7 scores as continuous variables, I examined whether participants met established screening thresholds for depression and anxiety. A score of 10 or greater is the commonly used cutoff for a positive screen on both measures (Kroenke et al., 2001; Spitzer et al., 2006). These thresholds identify people who may warrant further clinical evaluation. They are screening tools, not diagnoses, and they were not interpreted as diagnoses here. Participants scoring below 10 were classified as screening negative.
-
-Binary screening variables were created for PHQ-9 and GAD-7, and cognitive performance on Picture Sequence Memory and Flanker Inhibitory Control and Attention was summarized by screening group. Where both groups were represented, independent-samples Welch's t-tests were planned to compare mean cognitive performance between groups, with p-values adjusted for multiple comparisons using the Holm method. This analysis was exploratory.
-
-```{r}
-# Create binary screening status variables
-# A score >= 10 indicates a positive screening result.
-# These are screening thresholds, not diagnostic classifications.
-analysis_complete <- analysis_complete %>%
-  mutate(
-    PHQ9_screen = factor(ifelse(PHQ9 >= 10, "Positive", "Negative"),
-                         levels = c("Negative", "Positive")),
-    GAD7_screen = factor(ifelse(GAD7 >= 10, "Positive", "Negative"),
-                         levels = c("Negative", "Positive"))
-  )
-
-# Count screening-positive and screening-negative participants
-analysis_complete %>%
-  summarise(
-    PHQ9_positive = sum(PHQ9_screen == "Positive"),
-    PHQ9_negative = sum(PHQ9_screen == "Negative"),
-    GAD7_positive = sum(GAD7_screen == "Positive"),
-    GAD7_negative = sum(GAD7_screen == "Negative")
-  )
-
-# Show the observed score ranges relative to the cutoff of 10
-analysis_complete %>%
-  summarise(
-    max_PHQ9 = max(PHQ9),
-    max_GAD7 = max(GAD7),
-    n_PHQ9_ge5 = sum(PHQ9 >= 5),
-    n_GAD7_ge5 = sum(GAD7 >= 5)
-  )
-
-```
-
-**Interpretation**: No participant met the screening threshold on either measure. The highest PHQ-9 score was 5 and the highest GAD-7 score was 6, both well below the standard cutoff of 10, so all 89 participants were classified as screening negative for depression and anxiety. A more lenient cutoff would not have helped: a threshold of 5 would have identified only 2 participants on the PHQ-9 and 1 on the GAD-7, far too few for a meaningful group comparison. Because only one screening group was represented for each measure, Welch's t-tests comparing memory and executive-function scores could not be run, and no multiple-comparison adjustment was needed.
+Overall, neither regression model was statistically significant. The results therefore did not provide statistically significant evidence that depressive or anxiety symptom severity was independently associated with memory or executive-function performance after accounting for the other symptom measure, age, and sex.
 
 ## 5 Conclusion
 
@@ -895,11 +876,11 @@ However, these findings should be interpreted in the context of the sample. Part
 
 The findings highlight the importance of considering symptom severity and sample characteristics when examining relationships between mental health and cognitive functioning. The lack of significant associations in this sample does not necessarily indicate that depressive and anxiety symptoms are unrelated to cognitive performance. Rather, these relationships may be more difficult to detect among individuals with generally low symptom levels. The results also underscore the importance of studying a wider range of symptom severity to better understand how mental health symptoms relate to cognitive functioning.
 
-### 5.3 Future Directions
+### 5.3 Limitations and Future Directions
 
 A limitation of this study is the use of complete-case analysis. Six of the 95 baseline observations (about 6%) were excluded because of missing PHQ-9, GAD-7, or sex values. Because the amount of missing data was small, any resulting bias is likely modest, but complete-case analysis can still reduce statistical power and introduce bias if missingness is related to participant characteristics or study variables. Future research could explore alternative approaches, such as multiple imputation or maximum likelihood estimation, to account for missing data and retain all baseline participants.
 
-Because no participants met clinical screening thresholds on the PHQ-9 or GAD-7, binary comparisons between screening-positive and screening-negative groups were not possible. Future work in samples with a wider range of symptom severity could test whether cognitive differences emerge at or above these thresholds.
+Because no participants reached the standard screening threshold on either the PHQ-9 or the GAD-7 (Section 4.1), screening-positive and screening-negative groups could not be compared. Future studies with a wider range of symptom severity could test whether cognitive differences emerge at or above these thresholds.
 
 Future research could also recruit larger and more diverse samples that include individuals with a broader range of depressive and anxiety symptoms, including those experiencing clinically significant symptoms. This would help determine whether stronger associations emerge at higher levels of symptom severity. Additionally, longitudinal studies could examine whether changes in depressive and anxiety symptoms are accompanied by changes in memory and executive functioning over time. Future studies could also investigate whether depression and anxiety independently or jointly contribute to cognitive performance, providing a more detailed understanding of their potentially overlapping relationships.
 
