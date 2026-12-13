@@ -886,7 +886,7 @@ Future research could also recruit larger and more diverse samples that include 
 
 ## 6 References
 
-1\. Dotson, V. M., Szymkowicz, S. M., Kirton, J. W., McLaren, M. E., Green, M. L., & Rohani, J. Y. (2014). Unique and interactive effect of anxiety and depressive symptoms on cognitive and brain function in young and older adults. *Journal of Depression and Anxiety, Supplement 1*. [https://doi.org/10.4172/2167-1044.S1-003](https://www.omicsgroup.org/journals/unique-and-interactive-effect-of-anxiety-and-depressive-symptoms-on-cognitive-and-brain-function-in-young-and-older-adults-2167-1044-S1-003.php?aid=22565)
+1\. Dotson, V. M., Szymkowicz, S. M., Kirton, J. W., McLaren, M. E., Green, M. L., & Rohani, J. Y. (2014). Unique and interactive effect of anxiety and depressive symptoms on cognitive and brain function in young and older adults. *Journal of Depression & Anxiety, Supplement 1*, Article 003. <https://doi.org/10.4172/2167-1044.S1-003>
 
 2\. Kroenke, K., Spitzer, R. L., & Williams, J. B. W. (2001). The PHQ-9: Validity of a brief depression severity measure. *Journal of General Internal Medicine, 16*, 606–613. [https://doi.org/10.1046/j.1525-1497.2001.016009606.x](https://onlinelibrary.wiley.com/doi/full/10.1046/j.1525-1497.2001.016009606.x)
 
@@ -896,4 +896,4 @@ Future research could also recruit larger and more diverse samples that include 
 
 5\. Spitzer, R. L., Kroenke, K., Williams, J. B. W., & Löwe, B. (2006). A brief measure for assessing generalized anxiety disorder: The GAD-7. *Archives of Internal Medicine, 166*(10), 1092–1097. [https://doi.org/10.1001/archinte.166.10.1092](https://jamanetwork.com/journals/jamainternalmedicine/fullarticle/410326#google_vignette)
 
-6\. Weintraub, S., et al. (2014). The cognition battery of the NIH Toolbox for assessment of neurological and behavioral function: Validation in an adult sample. *Journal of the International Neuropsychological Society, 20*(6), 567–578. [https://doi.org/10.1017/S1355617714000320](https://www.cambridge.org/core/journals/journal-of-the-international-neuropsychological-society/article/cognition-battery-of-the-nih-toolbox-for-assessment-of-neurological-and-behavioral-function-validation-in-an-adult-sample/463E2764B6E72C1127CEA42FB0365EF7)
+6\. Weintraub, S., Dikmen, S. S., Heaton, R. K., Tulsky, D. S., Zelazo, P. D., Slotkin, J., Carlozzi, N. E., Bauer, P. J., Wallner-Allen, K., Fox, N., Havlik, R., Beaumont, J. L., Mungas, D., Manly, J. J., Moy, C., Conway, K., Edwards, E., Nowinski, C. J., & Gershon, R. (2014). The cognition battery of the NIH Toolbox for assessment of neurological and behavioral function: Validation in an adult sample. *Journal of the International Neuropsychological Society, 20*(6), 567–578. <https://doi.org/10.1017/S1355617714000320>
