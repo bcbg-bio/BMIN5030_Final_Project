@@ -1,19 +1,48 @@
-# BMIN5030 Final Project
+# BMIN5030 Final Project: Depressive and Anxiety Symptoms in Relation to Memory and Executive Functioning
 
-This repository contains templates for the final written report and GitHub repository. Follow the instructions below to clone this repository, and then turn in your final project's code via a pull request to this repository.
+**Author:** Fiona Shen
 
-1. To start, **fork** this BMIN503_Final_Project repository.
-1. **Clone** the forked repository to your computer.
-1. Modify the files provided, add your own, and **commit** changes to complete your final project.
-1. **Push**/sync the changes up to your GitHub account.
-1. Create a **pull request** on this, the original BMIN503_Final_Project, repository to turn in your final project.
+## Project Overview
 
+This project examines whether depressive and anxiety symptom severity is associated with memory and executive-function performance among healthy adults.
 
-Follow the instructions [here][forking] if you are unsure what the above steps mean.
+Depression and anxiety frequently co-occur and may have overlapping associations with cognitive functioning. This project investigates the independent associations of depressive and anxiety symptoms with cognitive performance, focusing on memory and executive functioning.
 
-DUE DATE FOR FINAL VERSION: 12/18/25 11:59PM EST. This is a hard deadline. Turn in whatever you have by this date.
+## Research Questions
 
+1. Is depressive symptom severity (PHQ-9) associated with memory and executive-function performance?
+2. Is anxiety symptom severity (GAD-7) associated with memory and executive-function performance?
+3. Does each symptom measure remain associated with cognitive performance after accounting for the other, as well as age and sex?
 
-<!-- Links -->
-[forking]: https://guides.github.com/activities/forking/
+## Dataset
 
+This project uses the publicly available **NIMH Healthy Research Volunteer Dataset** (OpenNeuro ds005752, version 2.1.0).
+
+- [OpenNeuro Dataset (Version 2.1.0)](https://openneuro.org/datasets/ds005752/versions/2.1.0)
+
+Four phenotype tables were used:
+
+- **PHQ-9 (`phq9.tsv`):** Depressive symptom severity
+- **GAD-7 (`gad7.tsv`):** Anxiety symptom severity
+- **NIH Toolbox (`nih_toolbox.tsv`):** Picture Sequence Memory and Flanker Inhibitory Control and Attention scores
+- **Demographics (`demographics.tsv`):** Age and sex
+
+## Methods and Analysis
+
+Data preprocessing and statistical analyses were conducted in R.
+
+The analysis included:
+
+- Calculating total PHQ-9 and GAD-7 scores
+- Combining questionnaire, cognitive, and demographic data by participant ID and visit
+- Restricting the analysis to baseline visits and conducting complete-case analysis
+- Descriptive statistics and scatterplot visualizations
+- Pearson and Spearman correlation analyses
+- Multiple linear regression models examining the independent associations of PHQ-9 and GAD-7 with memory and executive functioning, adjusting for age and sex
+- Exploratory analyses using clinical screening thresholds for depression and anxiety
+
+## Key Findings
+
+Neither depressive nor anxiety symptom severity showed statistically significant associations with memory or executive-function performance in the final sample of 89 participants.
+
+Participants generally reported low levels of depressive and anxiety symptoms, resulting in restricted variability in symptom scores. This may have limited the ability to detect associations.

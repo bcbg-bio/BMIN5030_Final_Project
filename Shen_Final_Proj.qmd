@@ -1,0 +1,899 @@
+---
+title: "Depressive and Anxiety Symptoms in Relation to Memory and Executive Functioning"
+subtitle: "BMIN5030 Final Project"
+author: "Fiona Shen"
+format: 
+  html:
+    toc: true 
+    toc-depth: 4
+editor: visual
+embed-resources: true
+---
+
+------------------------------------------------------------------------
+
+## 1 Overview {#sec-overview}
+
+**Project Goal:** The primary objective of this project is to examine whether depressive and anxiety symptom severity is associated with memory and executive-function performance among healthy adults. Although depression and anxiety are commonly studied in clinical populations, individuals without diagnosed psychiatric disorders also vary in their levels of depressive and anxiety symptoms. By examining these variations alongside standardized cognitive assessments, this project aims to better understand the relationship between emotional well-being and cognitive functioning in nonclinical populations.
+
+**Motivation:** Depression and anxiety frequently co-occur and may have overlapping associations with cognitive functioning. However, examining these symptoms independently may not fully capture their individual associations with cognition because they share variation. Understanding whether depressive and anxiety symptoms are independently associated with memory and executive functioning may provide insight into how emotional symptoms relate to different cognitive abilities, even among individuals without clinical diagnoses.
+
+**Data Source:** This project utilizes the NIMH Healthy Research Volunteer Dataset (ds005752), publicly available through the OpenNeuro repository (Nugent et al., 2022). Four phenotype tables were used: the Patient Health Questionnaire-9 (PHQ-9), Generalized Anxiety Disorder-7 (GAD-7), NIH Toolbox cognitive assessments, and demographic information. The PHQ-9 and GAD-7 were used to calculate total depressive and anxiety symptom scores, respectively. Cognitive performance was assessed using the NIH Toolbox Picture Sequence Memory test and Flanker Inhibitory Control and Attention test, representing memory and executive functioning.
+
+**Faculty Consultations:**
+
+1.  **Dr. Joseph Kable:** We discussed the research question and how to approach the analysis using the available dataset, including how to examine relationships between psychological symptoms and cognitive performance.
+
+2.  **Dr. Michael Platt:** We discussed the potential comorbidity of depression and anxiety. His suggestion informed my decision to include both PHQ-9 and GAD-7 scores in the same regression models, allowing me to examine the association of each symptom measure with cognitive performance while accounting for the other.
+
+**Analytic Strategy:**
+
+- Calculate total PHQ-9 and GAD-7 scores by summing their respective questionnaire items, and extract age-corrected NIH Toolbox memory and executive-function scores.
+
+- Combine questionnaire, cognitive assessment, and demographic data by matching participant identifiers and visit information, restrict the analysis to baseline visits so each participant contributes one observation, and examine missing values before conducting a complete-case analysis.
+
+- Use descriptive statistics and scatterplots to characterize symptom severity and visualize relationships between psychological symptoms and cognitive performance.
+
+- Apply Pearson correlation analyses to examine bivariate associations between depressive and anxiety symptoms and each cognitive outcome.
+
+- Fit multiple linear regression models to examine the individual associations of PHQ-9 and GAD-7 scores with memory and executive functioning while accounting for the other symptom measure and demographic variables.
+
+**GitHub repository:** <https://github.com/fionayr/BMIN5030_Final_Project>
+
+## 2 Introduction {#sec-introduction}
+
+### 2.1 Background and Significance
+
+Depression and anxiety symptoms can affect daily functioning, and cognitive processes such as memory and executive functioning are important for learning, planning, attention, and decision-making. Previous research has found associations between depressive and anxiety symptoms and cognitive performance, including working memory, processing speed, and executive functioning, even among healthy adults (Dotson et al., 2014). Although clinically significant depression and anxiety are often studied in patient populations, symptom severity can vary even among adults who do not have a diagnosed psychiatric disorder. Examining whether differences in depressive and anxiety symptoms are associated with differences in cognitive performance among healthy adults may help clarify whether these dimensions of emotional well-being co-vary with cognition outside clinical samples.
+
+Depression and anxiety frequently co-occur, making it important to consider their potentially overlapping associations with cognitive performance (Dotson et al., 2014). Examining these symptoms together may provide a more complete understanding of how each relates to cognition, rather than attributing an observed association to one symptom dimension when it may partly reflect their shared variation.
+
+In this project, depressive and anxiety symptoms are measured using the Patient Health Questionnaire-9 (PHQ-9; Kroenke et al., 2001) and Generalized Anxiety Disorder-7 (GAD-7; Spitzer et al., 2006), respectively. These measures serve as predictors of cognitive performance, assessed using the NIH Toolbox Picture Sequence Memory and Flanker Inhibitory Control and Attention scores to represent memory and executive functioning, respectively (Weintraub et al., 2014). Picture Sequence Memory measures episodic memory, while the Flanker task assesses executive function, specifically inhibitory control and attention. I selected these two tests because they directly correspond to the cognitive domains examined in the research questions. Although the NIH Toolbox includes additional cognitive tests, I limited the analysis to these two to keep the number of statistical tests manageable and maintain a focused scope. Age and sex are included as demographic covariates in the regression models to account for potential differences in cognitive performance associated with these characteristics. These measures are used to address the research questions below:
+
+- **RQ1:** Is depressive symptom severity (PHQ-9) associated with memory and executive-function performance among healthy adults?
+- **RQ2:** Is anxiety symptom severity (GAD-7) associated with memory and executive-function performance among healthy adults?
+- **RQ3:** Does each symptom measure remain associated with cognitive performance after accounting for the other, as well as age and sex?
+
+I hypothesized that higher depressive and anxiety symptom scores would each be associated with lower memory and executive-function scores, and that these associations would persist when both symptom measures were included in the same model.
+
+### 2.2 Interdisciplinary Approach
+
+This question is interdisciplinary because it connects clinical psychology and psychiatry with cognitive neuroscience, behavioral science, and data science. Psychology and psychiatry provide validated symptom measures and theoretical frameworks for understanding depression and anxiety. Cognitive neuroscience helps define and measure cognitive processes such as memory and executive control, as well as their potential relationships with emotional functioning. Biostatistics and data science make it possible to combine questionnaire and cognitive data, quantify associations, visualize patterns, and adjust for potential confounding variables such as age and sex.
+
+Integrating these fields allows the project to examine emotional symptoms and cognitive performance from both psychological and quantitative perspectives. In particular, statistical modeling provides a way to investigate whether depressive and anxiety symptoms are independently associated with cognitive outcomes while accounting for their overlap.
+
+### 2.3 Faculty Discussions and Their Contributions
+
+In my meetings with Dr. Joseph Kable and Dr. Michael Platt, I discussed the project's research question and how to make the most of the available dataset. One important consideration raised by Dr. Platt was the comorbidity of depression and anxiety. Because these symptoms frequently co-occur, examining them separately could overlook their shared variation when investigating associations with cognitive performance.
+
+This discussion informed the decision to include both PHQ-9 and GAD-7 scores in the same multiple linear regression models. Because the two symptom measures may share variation, this approach allows the analysis to estimate the association of each measure with cognitive performance while accounting for the other. Age and sex were also included as demographic covariates. Finally, because the dataset consists of healthy research volunteers, the project focuses on variation in symptom scores rather than comparing individuals with clinical diagnoses to healthy controls.
+
+## 3 Methods {#sec-methods}
+
+This project used four phenotype tables from the OpenNeuro NIMH Healthy Research Volunteer Dataset (`ds005752`): PHQ-9 items, GAD-7 items, NIH Toolbox scores, and demographics. In this section, we load the data, score the questionnaires, and combine everything into a single analysis dataset. Each step is explained briefly and the full R code is shown with comments describing each step.
+
+### 3.1 Loading Packages and Retrieving Data
+
+First, the `tidyverse` package was loaded for data cleaning and plotting, and `broom` for tidying regression output. The four phenotype tables were read directly from OpenNeuro using version-pinned links (dataset version 2.1.0), so rendering this report requires an internet connection. The dataset's `-999` code, the BIDS-style `n/a`, and `NA` were all converted to missing values on import, so they would not be treated as actual scores in the analyses. I also checked the structure of each table, counted records by visit, and inspected the coding of the sex variable (named `GENDER` in the dataset) before recoding variables.
+
+```{r}
+# Load tidyverse for data import, cleaning, and manipulation
+library(tidyverse)
+
+# Store the URLs for the four phenotype tables
+phq9_url <- "https://s3.amazonaws.com/openneuro.org/ds005752/phenotype/phq9.tsv?versionId=bim.irppqbyHEu1WmfEh287b.ygWdov1"
+
+gad7_url <- "https://s3.amazonaws.com/openneuro.org/ds005752/phenotype/gad7.tsv?versionId=f28oMdWMHYSftS2EifsOKprJCjYJrBIV"
+
+nih_url <- "https://s3.amazonaws.com/openneuro.org/ds005752/phenotype/nih_toolbox.tsv?versionId=uI9jnZRTbAeoGSAyDCAR1E1bLtVCvX1q"
+
+demo_url <- "https://s3.amazonaws.com/openneuro.org/ds005752/phenotype/demographics.tsv?versionId=QrdR11nQm6CNiqPaBpm7kdmiT5psqHu7"
+
+# Treat the dataset's -999 code, BIDS "n/a", and "NA" as missing values on import
+# This keeps numeric columns numeric instead of silently coercing later
+na_codes <- c("-999", "n/a", "NA")
+
+# Read the tables using the missing-value codes above
+phq9 <- read.delim(phq9_url, na.strings = na_codes)
+gad7 <- read.delim(gad7_url, na.strings = na_codes)
+nih <- read.delim(nih_url, na.strings = na_codes)
+demo <- read.delim(demo_url, na.strings = na_codes)
+
+# Inspect column names to confirm the required variables are present
+names(phq9)
+names(gad7)
+names(nih)
+names(demo)
+
+# Check the number of observations at each visit
+# This helps identify repeated measurements
+table(phq9$visit, useNA = "ifany")
+table(gad7$visit, useNA = "ifany")
+table(nih$visit, useNA = "ifany")
+table(demo$visit, useNA = "ifany")
+
+# Check every value of GENDER before it is converted to a factor
+# Any value other than 1 or 2 would become NA and be dropped silently
+table(demo$GENDER, useNA = "ifany")
+```
+
+### 3.2 Data Preparation and Scoring
+
+PHQ-9 and GAD-7 total scores were calculated by summing their respective questionnaire items, with scores assigned only when all items were available. GAD-7 item responses were checked to confirm that they followed the expected 0–3 scoring range. The symptom, cognitive, and demographic tables were merged using participant ID and visit. Age-corrected NIH Toolbox Picture Sequence Memory and Flanker Inhibitory Control and Attention scores were extracted as measures of memory and executive functioning, respectively, while age and sex were obtained from the demographic table. Ages recorded as "90+" were treated as missing rather than assigned an exact numerical age. Demographic visit labels were recoded to match those in the other datasets before merging. Although the NIH Toolbox scores were already age-corrected, age was included as a regression covariate to account for potential residual age-related variation.
+
+```{r}
+# List the nine items used to calculate the PHQ-9 depression score
+phq_items <- c(
+  "LITTLE_INTEREST",
+  "FEELING_DOWN",
+  "TROUBLE_SLEEPING",
+  "FEELING_TIRED",
+  "POOR_APPETITE",
+  "FEELING_BAD",
+  "TROUBLE_CONCENTRATING",
+  "MOVING_OR_SPEAKING",
+  "BETTER_OFF_DEAD"
+)
+
+# List the seven items used to calculate the GAD-7 anxiety score
+gad_items <- c(
+  "NERVOUS",
+  "ANXIETY_WORRY",
+  "WORRY",
+  "RELAX",
+  "RESTLESS",
+  "IRRITATED",
+  "AFRAID"
+)
+
+# Calculate PHQ-9 total scores
+# Calculate a total only when all nine items are available
+phq9_scored <- phq9 %>%
+  mutate(
+    across(all_of(phq_items), as.numeric),
+    PHQ9 = if_else(
+      if_all(all_of(phq_items), ~ !is.na(.x)),
+      rowSums(across(all_of(phq_items))),
+      NA_real_
+    )
+  ) %>%
+  select(participant_id, visit, PHQ9)
+
+# Calculate GAD-7 total scores
+# Check that all GAD-7 items use the expected 0-3 response scale
+gad7 %>%
+  summarise(
+    across(
+      all_of(gad_items),
+      ~ paste(sort(unique(na.omit(.x))), collapse = ", ")
+    )
+  )
+
+# Calculate a total only when all seven items are available
+gad7_scored <- gad7 %>%
+  mutate(
+    across(all_of(gad_items), as.numeric),
+    GAD7 = if_else(
+      if_all(all_of(gad_items), ~ !is.na(.x)),
+      rowSums(across(all_of(gad_items))),
+      NA_real_
+    )
+  ) %>%
+  select(participant_id, visit, GAD7)
+
+# Extract memory and executive-function measures from the NIH Toolbox table
+nih_scored <- nih %>%
+  transmute(
+    participant_id,
+    visit,
+    Memory = as.numeric(PIC_SEQ_MEM_TEST_AGE_CRECTD),
+    ExecutiveFunction = as.numeric(FLANKER_INHIB_CTL_ATTN_AGE_CRE)
+  )
+
+# Extract age and sex from the demographics table
+demo_scored <-
+  demo %>%
+  transmute(
+    participant_id,
+    visit,
+    Age = case_when(
+      age_at_visit == "90+" ~ NA_real_,
+      TRUE ~ parse_number(as.character(age_at_visit))
+    ),
+    # GENDER coding confirmed from phenotype/demographics.json on OpenNeuro:
+    # 1 = Male, 2 = Female
+    Sex = factor(
+      GENDER,
+      levels = c(1, 2),
+      labels = c("Male", "Female")
+    )
+  )
+
+# Match demographic visit labels to assessment visit labels
+demo_matched <- demo_scored %>%
+  mutate(
+    visit = recode(
+      visit,
+      "online screening" = "baseline",
+      "re-eval online screening" = "re-evaluation"
+    )
+  ) %>%
+  select(participant_id, visit, Age, Sex)
+```
+
+### 3.3 Dataset Combining and Cleaning
+
+Now that each table has a clean set of variables, they can be combined. We joined PHQ-9, GAD-7, and NIH Toolbox with inner joins on participant ID and visit, retaining only observations with matching records across all three datasets, ensuring that each observation included the measures needed to examine the research questions.
+
+Demographic information was then added using a left join, preserving observations even when age or sex information was missing. Before excluding any observations, we examined the number of rows and participants, identified participants with multiple demographic records, and assessed missingness in each analysis variable. Finally, we created `analysis_complete` by excluding observations with missing PHQ-9, GAD-7, memory, executive-function, age, or sex values, resulting in a complete-case analysis.
+
+Before excluding any observations, we examined the number of rows and unique participants, checked for duplicate participant records, and assessed the distribution of observations across visits. The initial joins produced 97 observations from 97 unique participants, including 95 baseline observations and 2 re-evaluation observations. Each participant contributed only one record after joining the questionnaire and cognitive tables, so no participant appeared more than once. I restricted the analysis to baseline visits to keep assessment timing consistent, which excluded the 2 re-evaluation observations (from 2 participants with no baseline record in the merged data). Visits were therefore not treated as independent repeated measures, and no averaging or repeated-measures modeling was needed.
+
+We then assessed missingness in each analysis variable, including PHQ-9, GAD-7, memory, executive function, age, and sex. Missing data were handled using complete-case analysis, implemented using drop_na() in R. Among the 95 baseline observations, 2 were missing a PHQ-9 score, 2 were missing a GAD-7 score, and 2 were missing sex, and these 6 observations were excluded, resulting in a final analytical sample of 89 observations from 89 participants. This approach assumes that the excluded observations do not differ systematically from the retained ones, which could not be tested here. Using the same complete-case sample across analyses also allowed the results to be compared consistently.
+
+```{r}
+# Combine PHQ-9, GAD-7, NIH Toolbox, and demographic data
+analysis_data <- phq9_scored %>%
+  inner_join(
+    gad7_scored,
+    by = c("participant_id", "visit")
+  ) %>%
+  inner_join(
+    nih_scored,
+    by = c("participant_id", "visit")
+  ) %>%
+  left_join(
+    demo_matched,
+    by = c("participant_id", "visit")
+  )
+
+# Check for participants with multiple observations
+analysis_data %>%
+  count(participant_id) %>%
+  filter(n > 1)
+
+# Check the number of observations at each visit
+analysis_data %>%
+  count(visit, sort = TRUE)
+
+# Check the number of participants and observations in the combined dataset
+analysis_data %>%
+  summarise(
+    total_rows = n(),
+    total_participants = n_distinct(participant_id)
+  )
+
+# Restrict to baseline visits so each participant contributes one observation
+analysis_baseline <- analysis_data %>%
+  filter(visit == "baseline")
+
+# Confirm one row per participant at baseline
+analysis_baseline %>%
+  summarise(
+    total_rows = n(),
+    total_participants = n_distinct(participant_id)
+  )
+
+# Check for participants with multiple demographic records
+duplicate_participants <- demo_scored %>%
+  count(participant_id) %>%
+  filter(n > 1) %>%
+  pull(participant_id)
+
+# Check for duplicate participant-visit combinations
+demo_matched %>%
+  count(participant_id, visit) %>%
+  filter(n > 1)
+
+# Examine demographic records for participants with duplicate IDs
+demo_scored %>%
+  filter(participant_id %in% duplicate_participants) %>%
+  select(participant_id, visit, Age, Sex) %>%
+  arrange(participant_id, visit)
+
+# Compare age and sex across demographic records for duplicate participants
+demo_scored %>%
+  filter(participant_id %in% duplicate_participants) %>%
+  group_by(participant_id) %>%
+  summarise(
+    n_records = n(),
+    n_ages = n_distinct(Age, na.rm = TRUE),
+    n_sexes = n_distinct(Sex, na.rm = TRUE),
+    visits = paste(visit, collapse = ", "),
+    .groups = "drop"
+  )
+
+# Check the number of demographic records for each visit
+demo_scored %>%
+  count(visit, sort = TRUE)
+
+# Check for age values that could not be converted to numeric
+demo %>%
+  filter(
+    is.na(suppressWarnings(as.numeric(age_at_visit))) &
+      !is.na(age_at_visit)
+  ) %>%
+  count(age_at_visit, sort = TRUE)
+
+# Check the number of missing values in each analysis variable (baseline only)
+analysis_baseline %>%
+  summarise(
+    total_rows = n(),
+    missing_PHQ9 = sum(is.na(PHQ9)),
+    missing_GAD7 = sum(is.na(GAD7)),
+    missing_Memory = sum(is.na(Memory)),
+    missing_ExecutiveFunction = sum(is.na(ExecutiveFunction)),
+    missing_Age = sum(is.na(Age)),
+    missing_Sex = sum(is.na(Sex))
+  )
+
+# Create the complete-case dataset from baseline observations by removing
+# observations with missing values in any analysis variable
+analysis_complete <- analysis_baseline %>%
+  drop_na(
+    PHQ9,
+    GAD7,
+    Memory,
+    ExecutiveFunction,
+    Age,
+    Sex
+  )
+
+# Check the final number of complete observations and participants
+analysis_complete %>%
+  summarise(
+    total_rows = n(),
+    total_participants = n_distinct(participant_id)
+  )
+
+# Check the number of valid observations for each variable
+analysis_complete %>%
+  summarise(
+    across(
+      c(PHQ9, GAD7, Memory, ExecutiveFunction, Age, Sex),
+      ~ sum(!is.na(.x)),
+      .names = "valid_{.col}"
+    )
+  )
+
+```
+
+The table below summarizes how the sample size changed at each step.
+
+```{r}
+# Build the sample flow summary table
+sample_flow <- tibble(
+  Step = c(
+    "PHQ-9 records (all visits)",
+    "GAD-7 records (all visits)",
+    "NIH Toolbox records (all visits)",
+    "Rows after joining PHQ-9, GAD-7, and NIH Toolbox",
+    "Baseline visits only",
+    "Complete cases used in analyses"
+  ),
+  Rows = c(
+    nrow(phq9_scored),
+    nrow(gad7_scored),
+    nrow(nih_scored),
+    nrow(analysis_data),
+    nrow(analysis_baseline),
+    nrow(analysis_complete)
+  )
+)
+
+# Render as a polished table
+sample_flow %>%
+  knitr::kable(
+    col.names = c("Data Processing Step", "Sample Size (Rows)"),
+    caption = "Sample size progression through data merging and filtering steps."
+  )
+```
+
+Only participants who completed the questionnaires and the NIH Toolbox at the same visit are retained by the inner joins, which is why the analysis sample is much smaller than the full dataset.
+
+## 4 Results {#sec-results}
+
+In this section, we described the sample, plotted the relationships, and then tested them, first with correlations and then with regression models that included both symptom measures at once. Every result used the complete-case dataset `analysis_complete` created in Section 3.
+
+```{r}
+#| include: false
+
+# Format a number APA-style: fixed decimals, no leading zero (e.g., 0.110 -> .110)
+# Used for r, p, and R-squared values, which are bounded by 1
+apa <- function(x, d = 3) {
+  sub("^(-?)0\\.", "\\1.", formatC(unname(x), format = "f", digits = d))
+}
+
+# Format a p-value for inline text
+# Returns "< .001" for very small values, otherwise "= .xxx"
+fmt_p <- function(p) {
+  ifelse(p < .001, "< .001", paste("=", apa(p)))
+}
+
+# Build a "b = 1.90, p = .284" string for one term in a regression model
+# `term` must match a row name in the coefficient table (e.g., "PHQ9")
+coef_txt <- function(model, term) {
+  s <- coef(summary(model))[term, ]
+  sprintf("b = %.2f, p %s", s["Estimate"], fmt_p(s["Pr(>|t|)"]))
+}
+
+# Build an "F(4, 86) = 0.92, p = .454" string for the overall model test
+# The p-value is recomputed from the F distribution because summary()
+# does not store it directly
+f_txt <- function(model) {
+  f <- summary(model)$fstatistic            # F value, numerator df, denominator df
+  p <- pf(f[1], f[2], f[3], lower.tail = FALSE)
+  sprintf("F(%d, %d) = %.2f, p %s", f[2], f[3], f[1], fmt_p(p))
+}
+
+# Build an "r = .110, p = .300" string for row i of correlation_results
+# Row order follows correlation_pairs: PHQ9-Memory, PHQ9-Exec, GAD7-Memory, GAD7-Exec
+r_txt <- function(i) {
+  with(correlation_results[i, ],
+       sprintf("r = %s, p = %s", apa(r), apa(p_value)))
+}
+```
+
+### 4.1 Descriptive Statistics and Demographics
+
+To begin, we checked the sample size and the summary of PHQ-9, GAD-7, memory, and executive function scores, and then calculated the mean and standard deviation of the symptom scores and both cognitive outcomes. This helps us get a sense of who is in the sample and how they scored.
+
+```{r}
+# The complete-case dataset (analysis_complete) was created in the Methods section
+# Check sample size and variables
+print(nrow(analysis_complete))
+print(summary(analysis_complete$PHQ9))
+print(summary(analysis_complete$GAD7))
+print(summary(analysis_complete$Memory))
+print(summary(analysis_complete$ExecutiveFunction))
+
+# Summary statistics
+# Store in an object so inline R can pull values from it
+desc_stats <- analysis_complete %>%
+  summarise(
+    n = n(),
+    mean_PHQ9 = mean(PHQ9),
+    sd_PHQ9 = sd(PHQ9),
+    mean_GAD7 = mean(GAD7),
+    sd_GAD7 = sd(GAD7),
+    mean_Memory = mean(Memory),
+    sd_Memory = sd(Memory),
+    mean_ExecutiveFunction = mean(ExecutiveFunction),
+    sd_ExecutiveFunction = sd(ExecutiveFunction)
+  )
+
+# Print the stored summary so it still appears in the rendered output
+desc_stats
+```
+
+**Interpretation:** After excluding observations with missing values in the variables required for the analyses, the final complete-case sample consisted of `r nrow(analysis_complete)` participants.
+
+Descriptive statistics were calculated for depressive symptoms, anxiety symptoms, memory performance, and executive-function performance. The mean PHQ-9 score was `r round(desc_stats$mean_PHQ9, 2)` (SD = `r round(desc_stats$sd_PHQ9, 2)`), while the mean GAD-7 score was `r round(desc_stats$mean_GAD7, 2)` (SD = `r round(desc_stats$sd_GAD7, 2)`). The mean Picture Sequence Memory score was `r round(desc_stats$mean_Memory, 2)` (SD = `r round(desc_stats$sd_Memory, 2)`), and the mean Flanker Inhibitory Control and Attention score was `r round(desc_stats$mean_ExecutiveFunction, 2)` (SD = `r round(desc_stats$sd_ExecutiveFunction, 2)`).
+
+Overall, depressive and anxiety symptom scores were relatively low in this sample, with both measures with maximum scores of 5 on the PHQ-9 and 6 on the GAD-7.
+
+```{r}
+# Histograms of PHQ-9 and GAD-7 scores to show the restricted range
+analysis_complete %>%
+  select(PHQ9, GAD7) %>%
+  pivot_longer(everything(), 
+               names_to = "Measure", 
+               values_to = "Score") %>%
+  
+  mutate(
+    # Rename the measures
+    Measure = recode(Measure,
+                     PHQ9 = "PHQ-9 (depression)",
+                     GAD7 = "GAD-7 (anxiety)"),
+    # Set the factor levels so depression appears first (left panel)
+    Measure = factor(Measure,
+                     levels = c("PHQ-9 (depression)",
+                                "GAD-7 (anxiety)"))) %>%
+  
+  ggplot(aes(x = Score, fill = Measure)) +
+  geom_histogram(binwidth = 1, 
+                 boundary = -0.5, 
+                 color = "white") +
+  
+  # Depression = blue, anxiety = red (light shades matches the scatterplot colors)
+  scale_fill_manual(values = c("PHQ-9 (depression)" = "lightblue", 
+                               "GAD-7 (anxiety)" = "pink")) +
+  facet_wrap(~ Measure) +
+  labs(x = "Total symptom score", 
+       y = "Number of participants",
+       title = "Distribution of Depressive and Anxiety Symptom Scores") +
+  theme_minimal() +
+  
+  # Hide the legend since the facet titles already label each panel
+  theme(legend.position = "none")
+```
+
+Both distributions are strongly right-skewed, with most participants scoring 0 or 1. This is consistent with the dataset's screening criteria, which exclude volunteers with a history of depression or other significant mental health conditions requiring treatment (Nugent et al., 2022).
+
+```{r}
+# Compare the observed scores with the standard screening cutoff of 10
+# (and a more lenient cutoff of 5) to see whether group comparisons are possible
+# Stored in an object so inline R can pull values from it
+cutoff_check <- analysis_complete %>%
+  summarise(
+    max_PHQ9 = max(PHQ9),
+    max_GAD7 = max(GAD7),
+    n_PHQ9_ge10 = sum(PHQ9 >= 10),
+    n_GAD7_ge10 = sum(GAD7 >= 10),
+    n_PHQ9_ge5 = sum(PHQ9 >= 5),
+    n_GAD7_ge5 = sum(GAD7 >= 5)
+  )
+
+cutoff_check
+```
+
+A score of 10 or greater is the commonly used cutoff for a positive screen on both measures (Kroenke et al., 2001; Spitzer et al., 2006). However, these measures are screening tools rather than diagnostic instruments and were not interpreted as diagnoses in this study. None of the 89 participants reached this threshold on either measure: the highest PHQ-9 score was 5, and the highest GAD-7 score was 6. Even a more lenient cutoff of 5 would have identified only 2 participants on the PHQ-9 and 1 on the GAD-7, too few for meaningful group comparisons. Because no participants screened positive at the standard cutoff, screening-positive and screening-negative groups could not be compared. Symptom severity was therefore analyzed as a continuous variable throughout.
+
+#### 4.1.1 Participant Demographics
+
+Next, we summarized who the participants are using age and sex. Age was described using the mean, standard deviation, and range, while sex was summarized using frequencies and percentages.
+
+```{r}
+# Age summary
+age_summary <- analysis_complete %>%
+  summarise(
+    N = n(),
+    Mean_Age = round(mean(Age, na.rm = TRUE), 2),
+    SD_Age = round(sd(Age, na.rm = TRUE), 2),
+    Min_Age = min(Age, na.rm = TRUE),
+    Max_Age = max(Age, na.rm = TRUE)
+  )
+
+age_summary
+
+# Sex summary
+sex_summary <- analysis_complete %>%
+  count(Sex) %>%
+  mutate(
+    Percentage = round(n / sum(n) * 100, 1)
+  )
+
+sex_summary
+```
+
+**Interpretation:** The final complete-case sample consisted of `r nrow(analysis_complete)` participants, with a mean age of `r age_summary$Mean_Age` years (SD = `r age_summary$SD_Age`; range = `r age_summary$Min_Age`–`r age_summary$Max_Age`). Regarding sex, `r sex_summary$n[1]` participants (`r sex_summary$Percentage[1]`%) were coded as `r as.character(sex_summary$Sex[1])`, while `r sex_summary$n[2]` participants (`r sex_summary$Percentage[2]`%) were coded as `r as.character(sex_summary$Sex[2])`.
+
+### 4.2 Scatterplot Visualizations
+
+Before conducting statistical analyses, we visually examined the relationships between depressive and anxiety symptoms and cognitive performance. Four scatterplots were generated to examine each symptom-outcome combination. Because PHQ-9 and GAD-7 scores are discrete integer values, horizontal jittering was applied to reduce point overlap. Each plot also includes a linear regression trend line with a 95% confidence band.
+
+#### 4.2.1 Depressive Symptoms and Memory Performance Plot
+
+```{r}
+# Scatterplot 1: Depression and memory
+p1 <- ggplot(
+  analysis_complete,
+  aes(x = PHQ9, y = Memory)
+) +
+  geom_jitter(
+    width = 0.12,
+    height = 0,
+    alpha = 0.6,
+    color = "black"
+  ) +
+  geom_smooth(
+    method = "lm",
+    se = TRUE,
+    color = "blue",
+    fill = "lightblue"
+  ) +
+  labs(
+    x = "PHQ-9 depressive symptom score",
+    y = "NIH Toolbox Picture Sequence Memory score",
+    title = "Depressive Symptoms and Memory Performance"
+  ) +
+  theme_minimal()
+
+print(p1)
+```
+
+The scatterplot shows a slight positive trend between depressive symptoms and memory performance. However, the points are widely dispersed around the regression line, indicating substantial variability in memory scores. Most participants reported PHQ-9 scores of 0, with relatively few reporting scores above 2.
+
+#### 4.2.2 Anxiety Symptoms and Memory Performance Plot
+
+```{r}
+# Scatterplot 2: Anxiety and memory
+p2 <- ggplot(
+  analysis_complete,
+  aes(x = GAD7, y = Memory)
+) +
+  geom_jitter(width = 0.12, height = 0, alpha = 0.6, color = "black") +
+  geom_smooth(method = "lm", se = TRUE, color = "red", fill = "pink") +
+  labs(
+    x = "GAD-7 anxiety symptom score",
+    y = "NIH Toolbox Picture Sequence Memory score",
+    title = "Anxiety Symptoms and Memory Performance"
+  ) +
+  theme_minimal()
+
+print(p2)
+
+```
+
+The scatterplot shows a nearly flat, slightly negative trend between anxiety symptoms and memory performance. Memory scores varied considerably across GAD-7 scores, with no clear visual pattern.
+
+#### 4.2.3 Depressive Symptoms and Executive Functioning Plot
+
+```{r}
+# Scatterplot 3: Depression and executive functioning
+p3 <- ggplot(
+  analysis_complete,
+  aes(x = PHQ9, y = ExecutiveFunction)
+) +
+  geom_jitter(width = 0.12, height = 0, alpha = 0.6, color = "black") +
+  geom_smooth(method = "lm", se = TRUE, color = "blue", fill = "lightblue") +
+  labs(
+    x = "PHQ-9 depressive symptom score",
+    y = "NIH Toolbox Flanker Inhibitory Control and Attention score",
+    title = "Depressive Symptoms and Executive-Function Performance"
+  ) +
+  theme_minimal()
+
+print(p3)
+
+```
+
+The scatterplot shows a slight positive trend between depressive symptoms and executive-function performance. However, considerable variability is observed across PHQ-9 scores, suggesting a weak association.
+
+#### 4.2.4 Anxiety Symptoms and Executive Functioning Plot
+
+```{r}
+# Scatterplot 4: Anxiety and executive functioning
+p4 <- ggplot(
+  analysis_complete,
+  aes(x = GAD7, y = ExecutiveFunction)
+) +
+  geom_jitter(width = 0.12, height = 0, alpha = 0.6, color = "black") +
+  geom_smooth(method = "lm", se = TRUE, color = "red", fill = "pink") +
+  labs(
+    x = "GAD-7 anxiety symptom score",
+    y = "NIH Toolbox Flanker Inhibitory Control and Attention score",
+    title = "Anxiety Symptoms and Executive-Function Performance"
+  ) +
+  theme_minimal()
+
+print(p4)
+```
+
+The scatterplot shows a slight positive trend between anxiety symptoms and executive-function performance. However, considerable variability is observed, particularly at higher GAD-7 scores. Most participants reported GAD-7 scores of 0, with relatively few reporting scores above 3.
+
+### 4.3 Statistical Analyses
+
+Several statistical analyses were conducted to examine the relationships between depressive symptoms, anxiety symptoms, and cognitive performance. Pearson and Spearman correlations were used to assess bivariate associations, followed by multiple linear regression to examine independent associations while accounting for overlapping symptoms, age, and sex.
+
+#### 4.3.1 Pearson Correlation
+
+Pearson correlation analyses were conducted to examine the strength and direction of the bivariate relationships between depressive symptoms (PHQ-9), anxiety symptoms (GAD-7), and the two cognitive outcomes (memory and executive function). Four correlations were calculated, pairing each symptom measure with each cognitive outcome.
+
+```{r}
+# Define the variable pairs for correlation analyses
+correlation_pairs <- tribble(
+  ~symptom, ~outcome,
+  "PHQ9", "Memory",
+  "PHQ9", "ExecutiveFunction",
+  "GAD7", "Memory",
+  "GAD7", "ExecutiveFunction"
+)
+
+# Calculate Pearson correlations
+correlation_results <- correlation_pairs %>%
+  mutate(
+    test = map2(
+      symptom,
+      outcome,
+      ~ cor.test(
+        analysis_complete[[.x]],
+        analysis_complete[[.y]],
+        method = "pearson"
+      )
+    ),
+    r = map_dbl(test, ~ unname(.x$estimate)),
+    p_value = map_dbl(test, ~ .x$p.value)
+  ) %>%
+  select(symptom, outcome, r, p_value)
+
+print(correlation_results)
+```
+
+PHQ-9 scores were weakly positively correlated with memory performance (`r r_txt(1)`) and executive-function performance (`r r_txt(2)`). GAD-7 scores were weakly negatively correlated with memory performance (`r r_txt(3)`) and weakly positively correlated with executive-function performance (`r r_txt(4)`).
+
+None of the four correlations reached statistical significance (all p \> .05), indicating that there was no statistically significant evidence of a linear relationship between depressive or anxiety symptoms and either cognitive outcome in this sample.
+
+#### 4.3.2 Spearman Correlations
+
+Because PHQ-9 and GAD-7 scores were strongly right-skewed, Spearman rank correlations were conducted as a sensitivity analysis to determine whether the findings were consistent using a nonparametric approach. This allowed us to assess whether the results were sensitive to the choice of correlation method, although Spearman correlations do not address the limited variability in symptom scores.
+
+```{r}
+# Rank-based correlations as a sensitivity check, since most symptom scores are 0 or 1
+# and the distributions are strongly right-skewed
+spearman_results <- correlation_pairs %>%
+  mutate(
+    # Run each test once; exact = FALSE because tied scores prevent exact p-values
+    test = map2(
+      symptom, outcome,
+      ~ cor.test(analysis_complete[[.x]], analysis_complete[[.y]],
+                 method = "spearman", exact = FALSE)
+    ),
+    rho = map_dbl(test, ~ unname(.x$estimate)),
+    p_value = map_dbl(test, ~ .x$p.value)
+  ) %>%
+  select(symptom, outcome, rho, p_value)
+
+# Print alongside the Pearson results to check whether conclusions agree
+spearman_results
+```
+
+The largest absolute Spearman correlation was \|rho\| = `r apa(max(abs(spearman_results$rho)))`, and the smallest p-value was `r apa(min(spearman_results$p_value))`. `r if (all(spearman_results$p_value > .05)) "None reached statistical significance, matching the Pearson results." else "At least one reached statistical significance, unlike the Pearson results; see the table above."`
+
+Eight correlation tests were run in total (four Pearson and four Spearman). The Spearman tests repeat the same four symptom-outcome comparisons as a sensitivity check rather than testing new hypotheses, and none of the Pearson tests was statistically significant (all p \> .05), so a multiple-comparison adjustment such as Holm's method could not have changed any conclusion. Results are therefore reported with unadjusted p-values.
+
+Because the motivation for including both symptom measures in the same model is their overlap, the correlation between PHQ-9 and GAD-7 scores is also examined, along with variance inflation factors (VIFs) for the regression predictors.
+
+```{r}
+# Correlation between depressive and anxiety symptoms
+phq_gad_cor <- cor.test(analysis_complete$PHQ9, analysis_complete$GAD7, method = "pearson")
+phq_gad_cor
+
+# Variance inflation factors for PHQ9 and GAD7 (1 / (1 - R^2) from regressing each on the other predictors)
+vif_phq <- 1 / (1 - summary(lm(PHQ9 ~ GAD7 + Age + Sex, data = analysis_complete))$r.squared)
+vif_gad <- 1 / (1 - summary(lm(GAD7 ~ PHQ9 + Age + Sex, data = analysis_complete))$r.squared)
+c(PHQ9 = vif_phq, GAD7 = vif_gad)
+
+# Smallest correlation detectable with 80% power (two-sided alpha = .05), using the Fisher z approximation
+min_detectable_r <- tanh((qnorm(0.975) + qnorm(0.80)) / sqrt(nrow(analysis_complete) - 3))
+min_detectable_r
+```
+
+PHQ-9 and GAD-7 scores were correlated at r = `r round(unname(phq_gad_cor$estimate), 2)` (p = `r format.pval(phq_gad_cor$p.value, digits = 2, eps = 0.001)`), with VIFs of `r round(vif_phq, 2)` (PHQ-9) and `r round(vif_gad, 2)` (GAD-7). With `r nrow(analysis_complete)` participants, the study had 80% power to detect only correlations of about \|r\| = `r round(min_detectable_r, 2)` or larger, so smaller true associations could not be ruled out.
+
+#### 4.3.3 Multiple Linear Regression Analyses
+
+To account for the overlap between depressive and anxiety symptoms, two multiple linear regression models were fitted: one predicting memory performance and the other predicting executive-function performance. Both models included PHQ-9, GAD-7, age, and sex as predictors, allowing each symptom's association with cognitive performance to be evaluated while adjusting for the other.
+
+Model coefficients, p-values, R-squared values, and 95% confidence intervals were examined. Model assumptions were assessed using diagnostic plots.
+
+```{r}
+# Model 1: Memory as the outcome
+memory_model <- lm(
+  Memory ~ PHQ9 + GAD7 + Age + Sex,
+  data = analysis_complete
+)
+
+# Model 2: Executive functioning as the outcome
+executive_model <- lm(
+  ExecutiveFunction ~ PHQ9 + GAD7 + Age + Sex,
+  data = analysis_complete
+)
+
+# Display regression summaries
+summary(memory_model)
+summary(executive_model)
+
+# Extract regression coefficients and p-values
+memory_results <- as.data.frame(
+  coef(summary(memory_model))
+)
+
+executive_results <- as.data.frame(
+  coef(summary(executive_model))
+)
+
+print(memory_results)
+print(executive_results)
+
+# Examine overall model fit
+summary(memory_model)$r.squared
+summary(executive_model)$r.squared
+
+# Examine regression model F-statistics
+summary(memory_model)$fstatistic
+summary(executive_model)$fstatistic
+
+# Assess model assumptions using diagnostic plots
+par(mfrow = c(2, 2))
+plot(memory_model)
+
+par(mfrow = c(2, 2))
+plot(executive_model)
+
+# Reset plotting layout
+par(mfrow = c(1, 1))
+
+# 95% confidence intervals for the regression coefficients
+memory_ci <- confint(memory_model)
+executive_ci <- confint(executive_model)
+memory_ci
+executive_ci
+
+# Adjusted R-squared
+summary(memory_model)$adj.r.squared
+summary(executive_model)$adj.r.squared
+
+# Express each 95% CI in standard-deviation units of the outcome
+# Interpretation: change in outcome SDs per 1-point increase in symptom score
+# The CI bounds show the largest effects the data are compatible with
+memory_ci_sd <- memory_ci[c("PHQ9", "GAD7"), ] / sd(analysis_complete$Memory)
+executive_ci_sd <- executive_ci[c("PHQ9", "GAD7"), ] / sd(analysis_complete$ExecutiveFunction)
+round(memory_ci_sd, 2)
+round(executive_ci_sd, 2)
+```
+
+**Confidence intervals and fit.** The 95% confidence interval for the PHQ-9 coefficient was \[`r round(memory_ci["PHQ9", 1], 2)`, `r round(memory_ci["PHQ9", 2], 2)`\] for memory and \[`r round(executive_ci["PHQ9", 1], 2)`, `r round(executive_ci["PHQ9", 2], 2)`\] for executive functioning. For GAD-7 it was \[`r round(memory_ci["GAD7", 1], 2)`, `r round(memory_ci["GAD7", 2], 2)`\] for memory and \[`r round(executive_ci["GAD7", 1], 2)`, `r round(executive_ci["GAD7", 2], 2)`\] for executive functioning. All intervals include zero. Adjusted R² was `r round(summary(memory_model)$adj.r.squared, 3)` for the memory model and `r round(summary(executive_model)$adj.r.squared, 3)` for the executive-function model, indicating that the predictors together explained essentially none of the variance once the number of predictors was taken into account. Expressed in standard-deviation units of each outcome, the 95% intervals for a one-point increase in PHQ-9 were \[`r round(memory_ci_sd["PHQ9", 1], 2)`, `r round(memory_ci_sd["PHQ9", 2], 2)`\] SD for memory and \[`r round(executive_ci_sd["PHQ9", 1], 2)`, `r round(executive_ci_sd["PHQ9", 2], 2)`\] SD for executive functioning; for GAD-7 they were \[`r round(memory_ci_sd["GAD7", 1], 2)`, `r round(memory_ci_sd["GAD7", 2], 2)`\] SD for memory and \[`r round(executive_ci_sd["GAD7", 1], 2)`, `r round(executive_ci_sd["GAD7", 2], 2)`\] SD for executive functioning. These bounds show the largest per-point effects the data are compatible with.
+
+**Model diagnostics.** For the memory model, the residuals-versus-fitted and scale-location plots showed no clear curvature or change in spread, the Q-Q plot followed the reference line closely, and no observation had a large Cook's distance. For the executive-function model, the Q-Q plot showed slightly heavier upper tails, and the scale-location plot suggested slightly greater residual spread at lower fitted values, but these departures were modest. In both models one observation had high leverage (about 0.4) but a small residual and no large Cook's distance, so no observations were considered overly influential. Because most symptom scores were 0 or 1, these diagnostics mainly reflect the low-symptom range of the sample.
+
+```{r}
+# broom converts model output into tidy data frames
+library(broom)
+
+# Stack the two models into one table, labeled by outcome
+# conf.int = TRUE adds 95% confidence interval columns
+bind_rows(
+  Memory = tidy(memory_model, conf.int = TRUE),
+  "Executive function" = tidy(executive_model, conf.int = TRUE),
+  .id = "Outcome"
+) %>%
+  # Drop the intercept; only the predictors are of interest here
+  filter(term != "(Intercept)") %>%
+  mutate(term = recode(term, PHQ9 = "PHQ-9", GAD7 = "GAD-7", Age = "Age", SexFemale = "Sex (Female vs. Male)")) %>%
+  
+  # Keep only the columns to display and combine the CI bounds into one column
+  transmute(
+    Outcome,
+    Predictor = term,
+    b = estimate,
+    SE = std.error,
+    `95% CI` = sprintf("[%.2f, %.2f]", conf.low, conf.high),
+    p = p.value
+  ) %>%
+  # Render as a formatted table with rounded values (one entry per column)
+  knitr::kable(
+    digits = c(0, 0, 2, 2, 0, 3),
+    caption = "Regression results, adjusted for age and sex"
+  )
+```
+
+**Memory model.** The overall regression model was not statistically significant, `r f_txt(memory_model)`, and explained approximately `r round(summary(memory_model)$r.squared * 100, 1)`% of the variance in memory scores (R² = `r apa(summary(memory_model)$r.squared)`). Neither PHQ-9 score (`r coef_txt(memory_model, "PHQ9")`) nor GAD-7 score (`r coef_txt(memory_model, "GAD7")`) was a statistically significant predictor of memory performance after adjusting for age and sex.
+
+**Executive-function model.** The overall regression model was also not statistically significant, `r f_txt(executive_model)`, and explained approximately `r round(summary(executive_model)$r.squared * 100, 1)`% of the variance in executive-function scores (R² = `r apa(summary(executive_model)$r.squared)`). Neither PHQ-9 score (`r coef_txt(executive_model, "PHQ9")`) nor GAD-7 score (`r coef_txt(executive_model, "GAD7")`) was a statistically significant predictor of executive-function performance after adjusting for age and sex.
+
+Overall, neither regression model was statistically significant. The results therefore did not provide statistically significant evidence that depressive or anxiety symptom severity was independently associated with memory or executive-function performance after accounting for the other symptom measure, age, and sex.
+
+## 5 Conclusion
+
+### 5.1 Summary of Findings
+
+This project examined whether depressive and anxiety symptom severity was associated with memory and executive-function performance among healthy research volunteers. Across both Pearson correlation, Spearman correlation, and multiple linear regression analyses, neither depressive nor anxiety symptoms showed a statistically significant association with either cognitive outcome. These findings suggest that, within this sample, variation in relatively low levels of depressive and anxiety symptoms was not significantly related to differences in memory or executive-function performance.
+
+However, these findings should be interpreted in the context of the sample. Participants generally reported low levels of depressive and anxiety symptoms, resulting in a restricted range of symptom scores that may have limited the ability to detect associations. Additionally, because participants were healthy research volunteers rather than individuals recruited specifically for depression or anxiety, the findings may not generalize to clinical populations. The dataset's screening criteria exclude volunteers with a history of depression or other significant mental health conditions requiring treatment, and the volunteer sample is somewhat younger and more female than the surrounding local population (Nugent et al., 2022), which further limits generalizability. With `r nrow(analysis_complete)` participants, the analysis also had limited power to detect small associations.
+
+### 5.2 Implications
+
+The findings highlight the importance of considering symptom severity and sample characteristics when examining relationships between mental health and cognitive functioning. The lack of significant associations in this sample does not necessarily indicate that depressive and anxiety symptoms are unrelated to cognitive performance. Rather, these relationships may be more difficult to detect among individuals with generally low symptom levels. The results also underscore the importance of studying a wider range of symptom severity to better understand how mental health symptoms relate to cognitive functioning.
+
+### 5.3 Limitations and Future Directions
+
+A limitation of this study is the use of complete-case analysis. Six of the 95 baseline observations (about 6%) were excluded because of missing PHQ-9, GAD-7, or sex values. Because the amount of missing data was small, any resulting bias is likely modest, but complete-case analysis can still reduce statistical power and introduce bias if missingness is related to participant characteristics or study variables. Future research could explore alternative approaches, such as multiple imputation or maximum likelihood estimation, to account for missing data and retain all baseline participants.
+
+Because no participants reached the standard screening threshold on either the PHQ-9 or the GAD-7 (Section 4.1), screening-positive and screening-negative groups could not be compared. Future studies with a wider range of symptom severity could test whether cognitive differences emerge at or above these thresholds.
+
+Future research could also recruit larger and more diverse samples that include individuals with a broader range of depressive and anxiety symptoms, including those experiencing clinically significant symptoms. This would help determine whether stronger associations emerge at higher levels of symptom severity. Additionally, longitudinal studies could examine whether changes in depressive and anxiety symptoms are accompanied by changes in memory and executive functioning over time. Future studies could also investigate whether depression and anxiety independently or jointly contribute to cognitive performance, providing a more detailed understanding of their potentially overlapping relationships.
+
+## 6 References
+
+1\. Dotson, V. M., Szymkowicz, S. M., Kirton, J. W., McLaren, M. E., Green, M. L., & Rohani, J. Y. (2014). Unique and interactive effect of anxiety and depressive symptoms on cognitive and brain function in young and older adults. *Journal of Depression & Anxiety, Supplement 1*, Article 003. <https://doi.org/10.4172/2167-1044.S1-003>
+
+2\. Kroenke, K., Spitzer, R. L., & Williams, J. B. W. (2001). The PHQ-9: Validity of a brief depression severity measure. *Journal of General Internal Medicine, 16*, 606–613. [https://doi.org/10.1046/j.1525-1497.2001.016009606.x](https://onlinelibrary.wiley.com/doi/full/10.1046/j.1525-1497.2001.016009606.x)
+
+3\. Nugent, A. C., Thomas, A. G., Mahoney, M., Gibbons, A., Smith, J. T., Charles, A. J., et al. (2022). The NIMH intramural healthy volunteer dataset: A comprehensive MEG, MRI, and behavioral resource. *Scientific Data, 9*, 518. <https://doi.org/10.1038/s41597-022-01623-9>
+
+4\. OpenNeuro. (n.d.). *NIMH Healthy Research Volunteer dataset (ds005752).* [https://openneuro.org/datasets/ds005752](https://openneuro.org/datasets/ds005752/versions/2.1.0)
+
+5\. Spitzer, R. L., Kroenke, K., Williams, J. B. W., & Löwe, B. (2006). A brief measure for assessing generalized anxiety disorder: The GAD-7. *Archives of Internal Medicine, 166*(10), 1092–1097. [https://doi.org/10.1001/archinte.166.10.1092](https://jamanetwork.com/journals/jamainternalmedicine/fullarticle/410326#google_vignette)
+
+6\. Weintraub, S., Dikmen, S. S., Heaton, R. K., Tulsky, D. S., Zelazo, P. D., Slotkin, J., Carlozzi, N. E., Bauer, P. J., Wallner-Allen, K., Fox, N., Havlik, R., Beaumont, J. L., Mungas, D., Manly, J. J., Moy, C., Conway, K., Edwards, E., Nowinski, C. J., & Gershon, R. (2014). The cognition battery of the NIH Toolbox for assessment of neurological and behavioral function: Validation in an adult sample. *Journal of the International Neuropsychological Society, 20*(6), 567–578. <https://doi.org/10.1017/S1355617714000320>
