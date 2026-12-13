@@ -1,19 +1,38 @@
-# BMIN5030 Final Project
+# BMIN 5030 Final Project
 
-This repository contains templates for the final written report and GitHub repository. Follow the instructions below to clone this repository, and then turn in your final project's code via a pull request to this repository.
+## Project Overview
 
-1. To start, **fork** this BMIN503_Final_Project repository.
-1. **Clone** the forked repository to your computer.
-1. Modify the files provided, add your own, and **commit** changes to complete your final project.
-1. **Push**/sync the changes up to your GitHub account.
-1. Create a **pull request** on this, the original BMIN503_Final_Project, repository to turn in your final project.
+This project examines regional brain volume differences between control and non-control participants using structural brain measurements obtained from FreeSurfer.
 
+The analysis also explores potential sources of variability across participant groups and candidate site families, with a focus on understanding the challenges of data harmonization in biomedical research.
 
-Follow the instructions [here][forking] if you are unsure what the above steps mean.
+## Dataset
 
-DUE DATE FOR FINAL VERSION: 12/18/25 11:59PM EST. This is a hard deadline. Turn in whatever you have by this date.
+The original dataset contains 612 participants, with structural brain volume measurements from 14 regions across the left and right hemispheres. Following data quality assessment, five participants with invalid zero-valued brain measurements were excluded, resulting in a final analytical dataset of 607 participants.
 
+## Methods
 
-<!-- Links -->
-[forking]: https://guides.github.com/activities/forking/
+All analyses were performed using R in RStudio.
+
+The project includes:
+
+1. Data import, quality assessment, and cleaning.
+2. Exploratory data analysis and visualization.
+3. Assessment of candidate site families derived from participant identifiers.
+4. Univariate statistical analysis comparing controls and non-controls.
+5. Multivariable linear regression adjusting for age, sex, and estimated total intracranial volume.
+6. Regression analysis additionally adjusting for candidate site family.
+
+Because verified scanner and acquisition-site metadata were unavailable, formal data harmonization was not performed.
+
+## Repository Files
+
+- `README.md` - Project overview and description of repository contents.
+- `final_project_template.qmd` - Quarto report containing the Methods, Results, R code, statistical analyses, and visualizations.
+- `final_project_template.html` - Rendered HTML version of the project report.
+- `.gitignore` - Git configuration specifying files to exclude from version control.
+
+## Project Status
+
+This repository contains a nearly complete draft of the Methods and Results sections for the BMIN 5030 final project. Additional revisions and interpretations will be incorporated as the project progresses.
 

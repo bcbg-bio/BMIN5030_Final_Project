@@ -1,35 +1,2540 @@
 ---
-title: "Your Title"
+title: "ComBat Harmonization of Multisite Neuroimaging Data: An Analysis of FreeSurfer-Derived Subcortical Brain Volumes"
 subtitle: "BMIN5030 Final Project"
-author: "FirstName LastName"
-format: html
+author: "Nurlatifa Zahra Mohd Fuad"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    code-summary: "Show R Code"
 editor: visual
 number-sections: true
 embed-resources: true
+engine: knitr
+execute:
+  enabled: true
+  freeze: false
 ---
 
 ------------------------------------------------------------------------
 
-Use this template to complete your project throughout the course. Your Final Project presentation will be based on the contents of this document. Replace the title/name above and text below with your own, but keep the headers. Feel free to change the theme and other display settings, although this is not required.
-
 ## Overview {#sec-overview}
 
-Give a brief a description of your project and its goal(s), what data you are using to complete it, and what two faculty/staff in different fields you have spoken to about your project with a brief summary of what you learned from each person. Include a link to your final project GitHub repository.
+This project focuses on data harmonization of multisite neuroimaging data using FreeSurfer-derived brain structural measurements provided through the Penn NeuroBridge Lab. The goal is to investigate institutional variability in regional brain volumes and apply ComBat harmonization to reduce unwanted institution-related variability while accounting for biological and anatomical characteristics.
+
+The project also evaluates the effectiveness of harmonization and compares statistical associations between participant group and regional brain volumes before and after harmonization.
+
+The effectiveness of ComBat harmonization was evaluated by examining reductions in institutional variability and the consistency of modeled biological associations. Additional regression analyses compared associations between regional brain volumes and age, sex, and estimated total intracranial volume (eTIV) before and after harmonization.
+
+[Final Project GitHub Repository](https://github.com/nlatifam/BMIN5030_Final_Project)
 
 ## Introduction {#sec-introduction}
 
-Describe the problem addressed, its significance, and some background to motivate the problem. This should extend what is in the @sec-overview.
+Neuroimaging is an important tool for studying brain structure and understanding neurological conditions. FreeSurfer is a widely used neuroimaging software that enables automated brain segmentation and structural measurements (Fischl, 2012).
 
-Explain why your problem is interdisciplinary, what fields can contribute to its understanding, and incorporate background related to what you learned from meeting with faculty/staff.
+However, when MRI data are collected from multiple hospitals or research institutions, differences in scanners, imaging protocols, and acquisition methods can introduce unwanted variability into brain measurements. These differences can make it difficult to determine whether observed variations reflect biological differences or technical factors. Data harmonization methods, such as ComBat, aim to reduce unwanted technical variability while preserving meaningful biological information (Fortin et al., 2018).
+
+This project aims to investigate institutional variability in multisite FreeSurfer-derived brain structural measurements, apply ComBat harmonization to reduce institution-related variability, and evaluate whether associations between regional brain volumes and participant group, age, sex, and estimated total intracranial volume (eTIV) remain consistent following harmonization.
+
+The dataset includes controls and patients with epilepsy, with the latter referred to as non-controls throughout this report.
+
+Specifically, this project addresses four research questions: 1. Are there significant institutional differences in regional brain volumes after accounting for demographic and biological characteristics? 2. Does ComBat harmonization reduce institutional associations with regional brain volumes? 3. How do associations between participant group and regional brain volumes compare across univariate, multivariable, institution-adjusted, and ComBat-harmonized analyses? 4. To what extent do associations between regional brain volumes and biological covariates, including age, sex, and eTIV, remain consistent following ComBat harmonization?
+
+Addressing this challenge requires an interdisciplinary approach that combines neuroscience, biomedical informatics, and biostatistics. Through my work with Dr. Nishant Sinha at the Penn NeuroBridge Lab, I have been introduced to the computational challenges of analyzing neuroimaging data and the importance of ensuring data quality. Dr. Kristin Linn's research in biostatistics and neuroimaging provides another relevant perspective, particularly in developing statistical approaches to address variability across imaging sites.
+
+Neuroscience helps explain the biological significance of brain measurements, biomedical informatics supports data processing and integration, and biostatistics provides methods for identifying and accounting for unwanted variability. Together, these fields demonstrate how interdisciplinary approaches can improve the reliability of neuroimaging research.
 
 ## Methods {#sec-methods}
 
-Describe the data used and general methodological approach used to address the problem described in the @sec-introduction. Subsequently, incorporate full R code necessary to retrieve and clean data, and perform analysis. Be sure to include a description of code so that others (including your future self) can understand what you are doing and why.
+This project used a multisite neuroimaging dataset containing FreeSurfer-derived brain structural measurements provided through the Penn NeuroBridge Lab. The analysis was conducted in R and included data quality assessment, data cleaning, exploratory data analysis, institutional classification, assessment of institutional variability, ComBat harmonization, statistical analysis, and assessment of biological covariate preservation.
+
+Institutional variability was examined alongside demographic and biological characteristics to assess the suitability of the dataset for harmonization. ComBat harmonization was subsequently performed using institution as the batch variable while accounting for age, sex, participant group, and estimated total intracranial volume (eTIV).
+
+The effectiveness of harmonization was evaluated through visual comparisons of regional brain volume distributions, nested linear regression models, and partial R-squared values before and after harmonization.
+
+Four statistical approaches were used to examine associations between participant group and regional brain volumes: univariate analysis, multivariable regression, institution-adjusted regression, and multivariable regression following ComBat harmonization. The results were compared to evaluate how covariate adjustment and harmonization influenced participant group associations.
+
+Biological covariate preservation was additionally assessed by comparing regression coefficients and 95% confidence intervals for age, sex, and eTIV before and after ComBat harmonization. Directional consistency, Pearson correlation coefficients, and mean and maximum absolute coefficient changes were evaluated to characterize the consistency of modeled biological associations. Scatterplots were also generated to visualize agreement between regression coefficients before and after harmonization.
+
+### Data Import & Overview
+
+The dataset was imported into R using the `readxl` package. Initial exploratory analysis was performed to examine the dimensions, variable names, data types, and first six observations of the dataset. Missing values were assessed to identify potential data quality issues. Additional analyses examined the distribution of participant groups and FreeSurfer software versions to identify potential sources of variability. These steps provide an initial understanding of the dataset's structure and characteristics, helping inform subsequent data harmonization analyses.
+
+```{r}
+#| label: tbl-dataset-overview
+#| tbl-cap: "Overview of the Original Dataset"
+#| message: false
+#| warning: false
+
+library(readxl)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# Import subcortical volume dataset
+data <- read_excel(
+  "freesurferStats.xlsx",
+  sheet = "Subcortical_Volume"
+)
+
+# Summarize dataset dimensions
+dataset_overview <- data.frame(
+  Characteristic = c("Participants", "Variables"),
+  Count = c(nrow(data), ncol(data))
+)
+
+knitr::kable(dataset_overview)
+```
+
+### Data Quality Assessment
+
+Data quality was assessed by examining missing values across all 21 variables and identifying duplicate participant records. The number and percentage of missing observations were calculated for each variable. Duplicate participant identifiers were also examined to ensure that individual records were not repeated in the dataset.
+
+```{r}
+#| label: tbl-missing-data
+#| tbl-cap: "Missing Values Across Dataset Variables"
+
+# Check missing values
+missing_summary <- data.frame(
+  variable = names(data),
+  missing_count = colSums(is.na(data)),
+  missing_percent = round(colMeans(is.na(data)) * 100, 2)
+)
+
+# Display formatted missing-data summary
+missing_summary <- missing_summary |>
+  arrange(desc(missing_count))
+
+knitr::kable(
+  missing_summary,
+  col.names = c(
+    "Variable",
+    "Missing Values",
+    "Missing (%)"
+  ),
+  row.names = FALSE,
+  align = c("l", "r", "r")
+)
+```
+
+```{r}
+#| label: check-duplicate-records
+
+# Check for duplicate participant IDs
+duplicate_count <- sum(duplicated(data$record_id))
+
+cat("Number of duplicate participant IDs:",
+    duplicate_count, "\n")
+```
+
+### Participant Characteristics
+
+Participant group distributions were examined before data cleaning to characterize the original dataset. Participant counts and percentages were calculated for controls and non-controls.
+
+```{r}
+#| label: tbl-participant-characteristics
+#| tbl-cap: "Participant Group Distribution Before Data Cleaning"
+
+# Examine control and non-control groups
+group_summary <- data |>
+  count(isControl, name = "Participants") |>
+  mutate(
+    Group = case_when(
+      isControl == TRUE ~ "Control",
+      isControl == FALSE ~ "Non-control",
+      TRUE ~ "Missing"
+    ),
+    Percentage = round(Participants / sum(Participants) * 100, 1)
+  ) |>
+  select(Group, Participants, Percentage)
+
+knitr::kable(
+  group_summary,
+  col.names = c(
+    "Participant Group",
+    "Participants (n)",
+    "Percentage (%)"
+  ),
+  row.names = FALSE
+)
+```
+
+### Brain Measurement Quality Assessment
+
+Brain measurement quality was assessed by checking for zero values across 14 brain regions in the dataset. We counted the number of zero-valued measurements in each region and identified participants who had at least one zero-valued measurement. We also examined how many brain regions were affected for each participant and compared these findings between controls and non-controls and across FreeSurfer versions. In addition, we checked for zero or missing estimated total intracranial volume (ICV), which represents the overall volume within the skull. These checks helped identify participants with potentially incomplete or unsuccessful brain segmentation and determine which records should be excluded before further analysis.
+
+```{r}
+#| label: identify-brain-regions
+
+# Identify subcortical brain measurement columns
+brain_cols <- grep(
+  "^(Left_|Right_)",
+  names(data),
+  value = TRUE
+)
+
+cat("Number of brain regions:", length(brain_cols))
+```
+
+```{r}
+#| label: tbl-zero-brain-measurements
+#| tbl-cap: "Zero-Valued Measurements Across Brain Regions"
+
+# Count zero-valued measurements by region
+zero_summary <- data.frame(
+  region = brain_cols,
+  zero_count = sapply(
+    data[brain_cols],
+    function(x) sum(x == 0, na.rm = TRUE)
+  )
+)
+
+zero_summary <- zero_summary |>
+  arrange(desc(zero_count))
+
+knitr::kable(
+  zero_summary,
+  col.names = c(
+    "Brain Region",
+    "Zero-Valued Measurements (n)"
+  ),
+  row.names = FALSE,
+  align = c("l", "r")
+)
+```
+
+```{r}
+#| label: zero-measurement-participants
+
+# Count zero-valued brain regions per participant
+zero_rows <- rowSums(
+  data[brain_cols] == 0,
+  na.rm = TRUE
+)
+
+# Identify affected participants
+affected_participants <- data[zero_rows > 0, ]
+
+# Summarize affected participants by group
+affected_participants |>
+  count(isControl) |>
+  mutate(
+    Group = if_else(isControl, "Control", "Non-control")
+  ) |>
+  select(Group, n) |>
+  knitr::kable(
+    col.names = c("Participant Group", "Affected Participants")
+  )
+
+# Number of zero-valued regions per affected participant
+cat(
+  "Participants with zero values across all 14 brain regions:",
+  sum(zero_rows == length(brain_cols))
+)
+```
+
+```{r}
+#| label: tbl-zero-intracranial-volume
+#| tbl-cap: "Participants With Invalid Intracranial Volume"
+
+# Identify zero or missing intracranial volume
+icv_affected <- data |>
+  filter(
+    is.na(EstimatedTotalIntraCranialVol) |
+      EstimatedTotalIntraCranialVol == 0
+  )
+
+# Summarize affected participants
+icv_affected |>
+  count(isControl) |>
+  mutate(
+    Group = if_else(isControl, "Control", "Non-control")
+  ) |>
+  select(Group, n) |>
+  knitr::kable(
+    col.names = c("Participant Group", "Affected Participants")
+  )
+```
+
+### Data Cleaning
+
+After identifying potential data quality issues, the dataset was cleaned by removing participants with zero-valued measurements in any of the 14 brain regions or with missing, zero, or negative estimated total intracranial volume (ICV). These measurements may indicate incomplete or unsuccessful brain segmentation, which could affect subsequent analyses. Participants meeting either exclusion criterion were flagged and removed from the dataset. After cleaning, the remaining records were checked to confirm that no zero-valued brain measurements or invalid ICV values remained. The number of participants and the distribution of controls and non-controls were also examined to verify the final dataset used for further analysis.
+
+```{r}
+#| label: identify-exclusions
+
+# Identify participants with zero brain measurements
+zero_brain <- zero_rows > 0
+
+# Identify invalid intracranial volumes
+invalid_icv <- is.na(data$EstimatedTotalIntraCranialVol) |
+  data$EstimatedTotalIntraCranialVol <= 0
+
+# Compare both exclusion criteria
+table(
+  Zero_Brain_Measurements = zero_brain,
+  Invalid_ICV = invalid_icv
+)
+
+# Flag participants for exclusion
+flag_exclusion <- zero_brain | invalid_icv
+
+cat("Participants flagged for exclusion:",
+    sum(flag_exclusion))
+```
+
+```{r}
+#| label: tbl-excluded-participants
+#| tbl-cap: "Participant Exclusions by Group"
+
+# Identify excluded participants
+excluded_participants <- data |>
+  filter(flag_exclusion)
+
+# Summarize exclusions by group
+excluded_participants |>
+  count(isControl) |>
+  mutate(
+    Group = if_else(isControl, "Control", "Non-control")
+  ) |>
+  select(Group, n) |>
+  knitr::kable(
+    col.names = c("Participant Group", "Excluded Participants")
+  )
+
+# Create cleaned dataset
+data_clean <- data |>
+  filter(!flag_exclusion)
+```
+
+```{r}
+#| label: verify-cleaned-dataset
+
+cat("Original participants:", nrow(data), "\n")
+
+cat("Excluded participants:",
+    nrow(data) - nrow(data_clean), "\n")
+
+cat("Remaining participants:", nrow(data_clean), "\n")
+
+cat("Remaining zero brain measurements:",
+    sum(data_clean[brain_cols] == 0, na.rm = TRUE), "\n")
+
+cat("Remaining invalid intracranial volumes:",
+    sum(
+      is.na(data_clean$EstimatedTotalIntraCranialVol) |
+      data_clean$EstimatedTotalIntraCranialVol <= 0
+    ), "\n")
+
+table(data_clean$isControl)
+```
+
+Five participants with zero-valued measurements across all 14 subcortical regions and invalid estimated total intracranial volumes were identified as potential FreeSurfer segmentation failures and excluded from further analysis. The original dataset was preserved, and all cleaning procedures were performed on a separate copy. The final dataset consisted of 607 participants, including 303 controls and 304 non-controls.
+
+### Demographic and Biological Characteristics
+
+Demographic and biological characteristics were examined to assess the distribution of participant groups, age, sex, and estimated total intracranial volume. These characteristics were evaluated to identify potential differences between controls and non-controls and to inform subsequent statistical analyses.
+
+#### Participant Group Distribution
+
+```{r}
+#| label: fig-participant-groups
+#| fig-cap: "Distribution of Participant Groups"
+
+# Create participant group labels
+data_eda <- data_clean |>
+  mutate(
+    group = case_when(
+      isControl == TRUE ~ "Control",
+      isControl == FALSE ~ "Non-control",
+      TRUE ~ NA_character_
+    ),
+    group = factor(group, levels = c("Control", "Non-control"))
+  )
+
+# Plot participant group distribution
+p1 <- ggplot(data_eda, aes(x = group, fill = group)) +
+  geom_bar(width = 0.5) +
+  geom_text(
+    stat = "count",
+    aes(label = after_stat(count)),
+    vjust = -0.5,
+    size = 5,
+    fontface = "bold"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Control" = "#4C78A8",
+      "Non-control" = "#E08B65"
+    )
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(
+    title = "Distribution of Participant Groups",
+    subtitle = paste("Total sample size: N =", nrow(data_eda)),
+    x = "Participant Group",
+    y = "Number of Participants"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(face = "bold"),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+
+print(p1)
+```
+
+##### FreeSurfer Version Distribution
+
+```{r}
+#| label: fig-freesurfer-versions
+#| fig-cap: "Distribution of FreeSurfer Versions"
+
+# Plot FreeSurfer version distribution
+p2 <- ggplot(data_eda, aes(x = factor(freeSurferVer))) +
+  geom_bar(
+    fill = "#4C78A8",
+    width = 0.35
+  ) +
+  geom_text(
+    stat = "count",
+    aes(label = after_stat(count)),
+    vjust = -0.5,
+    size = 5,
+    fontface = "bold"
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(
+    title = "Distribution of FreeSurfer Versions",
+    subtitle = "All participants processed using FreeSurfer Version 7",
+    x = "FreeSurfer Version",
+    y = "Number of Participants"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+
+print(p2)
+```
+
+#### FreeSurfer Software Version
+
+```{r}
+#| label: tbl-freesurfer-version
+#| tbl-cap: "FreeSurfer Software Version by Participant Group"
+
+data_eda |>
+  count(freeSurferVer, group) |>
+  knitr::kable(
+    col.names = c(
+      "FreeSurfer Version",
+      "Participant Group",
+      "Number of Participants"
+    )
+  )
+```
+
+All 607 participants were processed using FreeSurfer Version 7, indicating consistency in software version across participant groups. However, this does not exclude potential variability associated with scanner characteristics or acquisition protocols.
+
+#### Distribution of Regional Brain Volumes
+
+```{r}
+#| label: fig-brain-distribution
+#| fig-cap: "Distribution of Regional Brain Volumes"
+#| fig-width: 10
+#| fig-height: 14
+
+# Convert brain measurements to long format
+brain_long <- data_eda |>
+  select(record_id, group, all_of(brain_cols)) |>
+  pivot_longer(
+    cols = all_of(brain_cols),
+    names_to = "region",
+    values_to = "volume"
+  )
+
+# Examine distributions across brain regions
+ggplot(brain_long, aes(x = volume)) +
+  geom_histogram(
+    bins = 30,
+    fill = "#4C78A8",
+    color = "white"
+  ) +
+  facet_wrap(
+    ~ region,
+    scales = "free",
+    ncol = 2,
+    labeller = labeller(
+      region = function(x) gsub("_", " ", x)
+    )
+  ) +
+  labs(
+    title = "Distribution of Regional Brain Volumes",
+    subtitle = "14 subcortical regions across both hemispheres",
+    x = "Brain Volume",
+    y = "Frequency"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    strip.text = element_text(face = "bold", size = 10),
+    panel.grid.minor = element_blank()
+  )
+```
+
+Regional brain volumes were generally unimodal and approximately bell-shaped across the 14 subcortical measurements. Some regions exhibited mild asymmetry, longer distribution tails, and potential outliers. The range of brain volumes varied across anatomical structures, reflecting differences in regional size. These distributions were examined to assess variability and identify potential abnormalities before subsequent statistical analyses.
+
+#### Brain Volumes by Participant Group
+
+```{r}
+#| label: fig-group-comparison
+#| fig-cap: "Regional Brain Volumes by Participant Group"
+#| fig-width: 10
+#| fig-height: 14
+
+# Compare regional brain volumes between participant groups
+ggplot(brain_long, aes(x = group, y = volume, fill = group)) +
+  stat_boxplot(
+  geom = "errorbar",
+  width = 0.2
+) +
+geom_boxplot(
+  width = 0.55,
+  outlier.alpha = 0.3,
+  outlier.size = 1.2
+) +
+  scale_fill_manual(
+    values = c(
+      "Control" = "#4C78A8",
+      "Non-control" = "#E08B65"
+    )
+  ) +
+  facet_wrap(
+    ~ region,
+    scales = "free_y",
+    ncol = 2,
+    labeller = labeller(
+      region = function(x) gsub("_", " ", x)
+    )
+  ) +
+  labs(
+    title = "Regional Brain Volumes by Participant Group",
+    subtitle = "303 controls and 304 non-controls",
+    x = "Participant Group",
+    y = "Brain Volume"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(face = "bold"),
+    strip.text = element_text(face = "bold"),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+```
+
+Boxplots comparing regional brain volumes between controls and non-controls showed substantial overlap in their distributions. Modest differences in median volumes were observed across selected regions, including the amygdala, hippocampus, caudate, and thalamus. Potential outliers were present in both participant groups. These exploratory comparisons were used to identify patterns for subsequent statistical analyses.
+
+#### Intracranial Volume Distribution
+
+```{r}
+#| label: fig-icv-distribution
+#| fig-cap: "Distribution of Estimated Total Intracranial Volume"
+#| fig-width: 9
+#| fig-height: 5
+
+# Examine the distribution of estimated intracranial volume
+ggplot(data_eda, aes(x = EstimatedTotalIntraCranialVol)) +
+  geom_histogram(
+    bins = 30,
+    fill = "#4C78A8",
+    color = "white"
+  ) +
+  geom_vline(
+    xintercept = median(
+      data_eda$EstimatedTotalIntraCranialVol,
+      na.rm = TRUE
+    ),
+    color = "black",
+    linetype = "dashed",
+    linewidth = 0.8
+  ) +
+  scale_x_continuous(
+    labels = scales::label_comma()
+  ) +
+  labs(
+    title = "Distribution of Estimated Total Intracranial Volume",
+    subtitle = "Dashed line represents the median",
+    x = "Estimated Total Intracranial Volume (mm³)",
+    y = "Number of Participants"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    panel.grid.minor = element_blank()
+  )
+```
+
+The distribution of estimated total intracranial volume (eTIV) was approximately unimodal and bell-shaped, with a median near 1.48 million. Variability in intracranial volume was observed across participants, reflecting differences in overall head size. Therefore, eTIV was included as a covariate in subsequent multivariable regression analyses to account for differences in head size when comparing regional brain volumes between participant groups.
+
+### Potential Site Effects and Data Harmonization
+
+Potential institution-related variability was investigated to assess whether differences across institutions could influence regional brain volume measurements. As explicit acquisition site and scanner information were unavailable, participant ID prefixes were examined to classify participants into institutional groups and evaluate the feasibility of data harmonization.
+
+#### Participant ID Prefix Investigation
+
+```{r}
+#| label: fig-prefix-distribution
+#| fig-cap: "Participant Distribution by ID Prefix"
+#| fig-width: 10
+#| fig-height: 8
+
+# Examine available variables
+names(data_clean)
+
+# Extract participant ID prefixes safely
+data_eda <- data_eda |>
+  mutate(
+    id_prefix = if_else(
+      grepl("^sub-[A-Za-z]+", record_id),
+      sub("^sub-([A-Za-z]+).*", "\\1", record_id),
+      "Unknown"
+    )
+  )
+
+# Count participants by ID prefix
+prefix_summary <- data_eda |>
+  count(id_prefix, sort = TRUE)
+
+print(prefix_summary, n = Inf)
+
+# Examine control/non-control composition
+prefix_group_summary <- data_eda |>
+  count(id_prefix, group) |>
+  pivot_wider(
+    names_from = group,
+    values_from = n,
+    values_fill = 0
+  )
+
+print(prefix_group_summary, n = Inf)
+
+# Visualize participant counts by ID prefix
+ggplot(
+  data_eda,
+  aes(
+    x = reorder(id_prefix, id_prefix, FUN = length),
+    fill = group
+  )
+) +
+  geom_bar(width = 0.7) +
+  coord_flip() +
+  scale_fill_manual(
+    values = c(
+      "Control" = "#4C78A8",
+      "Non-control" = "#E08B65"
+    )
+  ) +
+  labs(
+    title = "Participant Distribution by ID Prefix",
+    subtitle = "ID prefixes are not verified acquisition sites",
+    x = "Participant ID Prefix",
+    y = "Number of Participants",
+    fill = "Participant Group"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "bottom",
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+```
+
+A total of 24 distinct participant ID prefixes were identified. Based on clarification from Dr. Nishant Sinha, the participant ID naming conventions distinguish controls (C) from patients with epilepsy (P), with additional identifiers indicating left (L) and right (R) laterality. Participant counts varied considerably across prefixes, with several prefixes containing exclusively controls or patients with epilepsy. These prefixes were subsequently grouped into seven institutional categories to investigate potential institutional variability. Although the contributing institutions were identified, specific scanner locations and acquisition protocols remained unavailable.
+
+#### Institutional Classification
+
+Participant ID prefixes were grouped into seven institutional categories based on shared naming conventions. This classification was used to investigate differences in participant distribution across contributing institutions and assess potential sources of variability in regional brain volume measurements. Although contributing institutions were identified, detailed scanner characteristics and acquisition protocols were unavailable.
+
+```{r}
+#| label: classify-site-families
+
+# Classify participants by institution
+data_eda <- data_eda |>
+  mutate(
+    prefix_family = case_when(
+      startsWith(id_prefix, "EMO") ~ "EMO",
+      startsWith(id_prefix, "MUS") ~ "MUS",
+      startsWith(id_prefix, "PEN") ~ "PEN",
+      startsWith(id_prefix, "NYU") ~ "NYU",
+      startsWith(id_prefix, "NOR") ~ "NOR",
+      startsWith(id_prefix, "PIT") ~ "PIT",
+      startsWith(id_prefix, "HUM") ~ "HUM",
+      TRUE ~ "Other"
+    )
+  )
+
+# Count participants by institution and group
+site_family_counts <- data_eda |>
+  count(prefix_family, group)
+
+
+# Create institutional reference table
+institution_summary <- data_eda |>
+  count(prefix_family, name = "n") |>
+  mutate(
+    institution = case_when(
+      prefix_family == "EMO" ~ "Emory University",
+      prefix_family == "HUM" ~ "To be confirmed",
+      prefix_family == "MUS" ~ "Medical University of South Carolina",
+      prefix_family == "NOR" ~ "To be confirmed",
+      prefix_family == "NYU" ~ "New York University",
+      prefix_family == "PEN" ~ "University of Pennsylvania",
+      prefix_family == "PIT" ~ "University of Pittsburgh",
+      TRUE ~ "Other"
+    )
+  ) |>
+  select(prefix_family, institution, n)
+
+# Display institutional classification table
+knitr::kable(
+  institution_summary,
+  col.names = c(
+    "Institutional Prefix",
+    "Institution",
+    "Participants (n)"
+  ),
+  caption = "Institutional Prefix Classification",
+  align = c("l", "l", "r")
+)
+```
+
+```{r}
+#| label: investigate-id-suffixes
+
+# Extract suffixes from participant ID prefixes
+data_eda <- data_eda |>
+  mutate(
+    id_suffix = sub(
+      "^(EMO|MUS|PEN|NYU|NOR|PIT|HUM)",
+      "",
+      id_prefix
+    )
+  )
+
+# Examine suffixes by participant group
+suffix_summary <- data_eda |>
+  count(id_suffix, group) |>
+  pivot_wider(
+    names_from = group,
+    values_from = n,
+    values_fill = 0
+  )
+
+knitr::kable(
+  suffix_summary,
+  col.names = c(
+    "ID Suffix",
+    "Control (n)",
+    "Non-control (n)"
+  ),
+  caption = "Participant ID Suffixes by Participant Group",
+  align = c("l", "r", "r"),
+  row.names = FALSE
+)
+```
+
+Participant ID suffixes were examined to investigate their relationship with participant group classification. Six distinct suffixes were identified: C, CA, P, PA, PL, and PR. The C and CA suffixes were predominantly associated with controls, whereas P, PA, PL, and PR were exclusively associated with non-controls. However, two participants with the C suffix were classified as non-controls. Therefore, the original isControl variable was retained for participant group classification to avoid potential misclassification based on participant identifiers.
+
+```{r}
+#| label: fig-institution-distribution
+#| fig-cap: "Participant Distribution by Institution"
+#| fig-width: 9
+#| fig-height: 5
+
+# Participant distribution by institution
+ggplot(
+  data_eda,
+  aes(
+    x = reorder(prefix_family, prefix_family, FUN = length),
+    fill = group
+  )
+) +
+  geom_bar(width = 0.65) +
+  geom_text(
+    stat = "count",
+    aes(label = after_stat(count)),
+    position = position_stack(vjust = 0.5),
+    color = "white",
+    fontface = "bold",
+    size = 3.5
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Control" = "#4C78A8",
+      "Non-control" = "#E08B65"
+    )
+  ) +
+  coord_flip() +
+  labs(
+    title = "Participant Distribution by Institution",
+    subtitle = "607 participants across seven institutional groups",
+    x = "Institutional Prefix",
+    y = "Number of Participants",
+    fill = "Participant Group"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "bottom",
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+```
+
+The distribution of participants varied across the seven institutional groups. EMO contributed the largest number of participants (n = 213), followed by MUS (n = 179) and PEN (n = 114). The proportion of controls and non-controls differed across institutions, with HUM consisting exclusively of controls. This imbalance suggests that institutional differences may potentially confound comparisons of regional brain volumes between participant groups.
+
+```{r}
+#| label: tbl-prefix-classification
+#| tbl-cap: "Participant ID Prefixes and Institutional Classification"
+
+# Create a summary table of participant ID prefixes
+prefix_table <- data_eda |>
+  count(id_prefix, prefix_family, name = "n") |>
+  arrange(prefix_family, id_prefix)
+
+# Display the formatted table
+knitr::kable(
+  prefix_table,
+  col.names = c(
+    "Participant ID Prefix",
+    "Institutional Group",
+    "Participants (n)"
+  ),
+  align = c("l", "l", "r")
+)
+```
+
+#### Regional Brain Volumes Across Institutions
+
+```{r}
+#| label: fig-site-brain-volumes
+#| fig-cap: "Regional Brain Volumes Across Institutions"
+#| fig-width: 12
+#| fig-height: 16
+
+# Convert regional brain measurements to long format
+brain_site_long <- data_eda |>
+  select(
+    record_id,
+    prefix_family,
+    group,
+    all_of(brain_cols)
+  ) |>
+  pivot_longer(
+    cols = all_of(brain_cols),
+    names_to = "region",
+    values_to = "volume"
+  )
+
+# Compare regional brain volumes across institutions
+ggplot(
+  brain_site_long,
+  aes(
+    x = prefix_family,
+    y = volume,
+    fill = prefix_family
+  )
+) +
+  stat_boxplot(
+    geom = "errorbar",
+    width = 0.25
+  ) +
+  geom_boxplot(
+    width = 0.6,
+    outlier.alpha = 0.3
+  ) +
+  facet_wrap(
+    ~ region,
+    scales = "free_y",
+    ncol = 2,
+    labeller = labeller(
+      region = function(x) gsub("_", " ", x)
+    )
+  ) +
+  scale_fill_manual(
+    values = c(
+      "EMO" = "#4C78A8",
+      "HUM" = "#72B7B2",
+      "MUS" = "#E08B65",
+      "NOR" = "#B279A2",
+      "NYU" = "#59A14F",
+      "PEN" = "#E3BA52",
+      "PIT" = "#9D755D"
+    )
+  ) +
+  labs(
+    title = "Regional Brain Volumes Across Institutions",
+    subtitle = "Comparison of 14 subcortical regions across seven institutional groups",
+    x = "Institutional Group",
+    y = "Brain Volume"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    strip.text = element_text(face = "bold"),
+    legend.position = "none",
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    )
+  )
+```
+
+Regional brain volume distributions were compared across the seven institutional groups to investigate potential institutional variability. Differences in median volumes and measurement variability were observed across several subcortical regions, including the accumbens area, amygdala, and caudate. However, these differences may reflect variations in participant demographics, clinical characteristics, intracranial volume, or MRI acquisition protocols. Unequal sample sizes across institutions were also considered when interpreting these distributions. These exploratory findings motivated further assessment of institutional effects and the potential need for data harmonization.
+
+#### Demographic and Biological Covariate Assessment
+
+```{r}
+#| label: demographic-covariate-assessment
+
+# Examine sex distribution across institutions
+sex_summary <- table(
+  data_eda$prefix_family,
+  factor(
+    data_eda$sexisMale,
+    levels = c(FALSE, TRUE),
+    labels = c("Female", "Male")
+  ),
+  useNA = "ifany"
+)
+
+# Display participant counts
+knitr::kable(
+  sex_summary,
+  caption = "Sex Distribution Across Institutions (Counts)"
+)
+
+# Calculate percentages within each institution
+knitr::kable(
+  round(prop.table(sex_summary, margin = 1) * 100, 1),
+  caption = "Sex Distribution Across Institutions (%)"
+)
+```
+
+#### Age Distribution Across Institutions
+
+```{r}
+#| label: fig-site-age
+#| fig-cap: "Age Distribution Across Institutions"
+#| fig-width: 10
+#| fig-height: 5
+
+# Summarize age by institution
+age_summary <- data_eda |>
+  group_by(prefix_family) |>
+  summarise(
+    n = n(),
+    missing_age = sum(is.na(age)),
+    mean_age = mean(age, na.rm = TRUE),
+    median_age = median(age, na.rm = TRUE),
+    sd_age = sd(age, na.rm = TRUE),
+    min_age = min(age, na.rm = TRUE),
+    max_age = max(age, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# Display age summary statistics
+knitr::kable(
+  age_summary,
+  digits = 1,
+  col.names = c(
+    "Institution",
+    "Participants (n)",
+    "Missing Age",
+    "Mean",
+    "Median",
+    "SD",
+    "Minimum",
+    "Maximum"
+  ),
+  caption = "Age Summary Statistics Across Institutions"
+)
+
+# Visualize age distributions across institutions
+ggplot(
+  data_eda,
+  aes(x = prefix_family, y = age, fill = prefix_family)
+) +
+  geom_boxplot(
+    outlier.alpha = 0.3,
+    staplewidth = 0.5,
+    width = 0.6
+  ) +
+  scale_fill_manual(
+    values = c(
+      "EMO" = "#4E79A7",
+      "HUM" = "#76B7B2",
+      "MUS" = "#E99675",
+      "NOR" = "#B07AA1",
+      "NYU" = "#59A14F",
+      "PEN" = "#EDC949",
+      "PIT" = "#9C755F"
+    )
+  ) +
+  labs(
+    title = "Age Distribution Across Institutions",
+    subtitle = "Comparison across seven institutional groups",
+    x = "Institutional Prefix",
+    y = "Age (years)"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(face = "bold"),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+
+```
+
+Age distributions varied across the seven institutional groups. MUS had the highest median age, while NOR and NYU had lower median ages and narrower age distributions. HUM exhibited the greatest variability in age. These differences suggest that institutional variation in regional brain volumes may partly reflect differences in participant demographics. Therefore, age was included as a covariate in subsequent multivariable regression analyses.
+
+### Data Harmonization
+
+#### Assessment of Site Metadata
+
+```{r}
+#| label: site-metadata-assessment
+
+# Check for explicit acquisition-site and scanner variables
+site_columns <- grep(
+  "site|scanner|center|centre|institution|manufacturer|field|protocol",
+  names(data_clean),
+  value = TRUE,
+  ignore.case = TRUE
+)
+
+# Display available site metadata
+if (length(site_columns) == 0) {
+  print("No explicit acquisition-site or scanner metadata variables were identified.")
+} else {
+  print(site_columns)
+}
+```
+
+```{r}
+
+#| label: tbl-site-distribution
+#| tbl-cap: "Participant Distribution Across Institutions"
+
+# Create institutional distribution summary
+site_table <- data_eda |>
+  count(prefix_family, group) |>
+  pivot_wider(
+    names_from = group,
+    values_from = n,
+    values_fill = 0
+  ) |>
+  mutate(
+    Total = Control + `Non-control`,
+    Percent = round(Total / nrow(data_eda) * 100, 1)
+  ) |>
+  arrange(desc(Total)) |>
+  select(
+    Institution = prefix_family,
+    Total,
+    Control,
+    `Non-control`,
+    Percent
+  )
+
+# Add total row
+site_table <- bind_rows(
+  site_table,
+  tibble(
+    Institution = "Total",
+    Total = sum(site_table$Total),
+    Control = sum(site_table$Control),
+    `Non-control` = sum(site_table$`Non-control`),
+    Percent = 100
+  )
+)
+
+# Format percentage column
+site_table <- site_table |>
+  mutate(
+    Percent = paste0(sprintf("%.1f", Percent), "%")
+  )
+
+# Display formatted table
+knitr::kable(
+  site_table,
+  col.names = c(
+    "Institutional Group",
+    "Total (n)",
+    "Control (n)",
+    "Non-control (n)",
+    "% of Dataset"
+  ),
+  align = c("l", "r", "r", "r", "r")
+)
+
+```
+
+The cleaned dataset included 607 participants distributed across seven institutional groups. The largest contributing groups were EMO (35.1%), MUS (29.5%), and PEN (18.8%). Participant group composition varied across institutions, with HUM consisting exclusively of controls. Differences in sample size and participant group composition were considered when assessing the feasibility of data harmonization. Although institutional groupings were identified through participant ID prefixes, detailed scanner characteristics and acquisition protocols remained unavailable.
+
+#### Assessment of Potential Batch Effects
+
+Potential batch effects were investigated by examining differences in regional brain volumes across the seven institutional groups. Demographic and biological covariates, including age, sex, estimated total intracranial volume (eTIV), and participant group, were also considered. Although contributing institutions were identified, detailed scanner characteristics and acquisition protocols were unavailable. Therefore, observed differences were interpreted as potential institution-related variability rather than confirmed scanner-related batch effects.
+
+##### Regional Brain Volume Differences
+
+As shown in @fig-site-brain-volumes, regional brain volume distributions varied across institutions, with differences in median volumes, interquartile ranges, and overall variability. These differences suggest potential institutional heterogeneity. However, differences in demographic characteristics and participant group composition may also contribute to the observed variability. Further statistical assessment was therefore necessary to distinguish institutional effects from biological differences.
+
+##### Comparison of Covariates Across Institutions
+
+```{r}
+#| label: tbl-institution-covariates
+#| tbl-cap: "Demographic and Biological Covariates Across Institutions"
+
+covariate_summary <- data_eda |>
+  group_by(prefix_family) |>
+  summarise(
+    N = n(),
+    Mean_Age = round(mean(age, na.rm = TRUE), 1),
+    SD_Age = round(sd(age, na.rm = TRUE), 1),
+    Male_Percent = round(
+      mean(sexisMale == TRUE, na.rm = TRUE) * 100, 1
+    ),
+    Mean_ICV = round(
+      mean(EstimatedTotalIntraCranialVol, na.rm = TRUE), 1
+    ),
+    Control_Percent = round(
+      mean(group == "Control", na.rm = TRUE) * 100, 1
+    ),
+    .groups = "drop"
+  )
+
+knitr::kable(
+  covariate_summary,
+  col.names = c(
+    "Institutional Group",
+    "N",
+    "Mean Age",
+    "SD Age",
+    "Male (%)",
+    "Mean eTIV",
+    "Control (%)"
+  ),
+  digits = 1
+)
+```
+
+Demographic and biological characteristics varied across the seven institutional groups. Mean age ranged from 26.5 years at NYU to 49.4 years at HUM, while the proportion of male participants ranged from 29.1% at MUS to 70.0% at NOR. Mean estimated total intracranial volume also varied across institutions. Participant group composition was uneven, with HUM consisting exclusively of controls. These differences supported the inclusion of age, sex, eTIV, and participant group as covariates in subsequent statistical analyses.
+
+##### Statistical Assessment of Institutional Effects
+
+```{r}
+#| label: tbl-institution-effects
+#| tbl-cap: "Adjusted Associations Between Institution and Regional Brain Volume"
+
+# Compare regression models with and without institution
+batch_results <- lapply(brain_cols, function(region_name) {
+
+  model_data <- data_eda |>
+    select(
+      prefix_family,
+      age,
+      sexisMale,
+      group,
+      EstimatedTotalIntraCranialVol,
+      all_of(region_name)
+    ) |>
+    rename(volume = all_of(region_name)) |>
+    drop_na()
+
+  # Model without institution
+  reduced_model <- lm(
+    volume ~ age + sexisMale + group +
+      EstimatedTotalIntraCranialVol,
+    data = model_data
+  )
+
+  # Model including institution
+  full_model <- lm(
+    volume ~ prefix_family + age + sexisMale + group +
+      EstimatedTotalIntraCranialVol,
+    data = model_data
+  )
+
+  # Compare nested models using an F-test
+  comparison <- anova(reduced_model, full_model)
+
+  tibble(
+    region = region_name,
+    p_value = comparison$`Pr(>F)`[2]
+  )
+}) |>
+  bind_rows() |>
+  mutate(
+    adjusted_p = p.adjust(p_value, method = "BH"),
+    significant = ifelse(adjusted_p < 0.05, "Yes", "No")
+  ) |>
+  arrange(adjusted_p)
+
+knitr::kable(
+  batch_results |>
+    mutate(
+      region = gsub("_", " ", region),
+      p_value = format.pval(p_value, digits = 3, eps = 0.0001),
+      adjusted_p = format.pval(adjusted_p, digits = 3, eps = 0.0001)
+    ),
+  col.names = c(
+    "Brain Region",
+    "P-value",
+    "BH-adjusted P-value",
+    "Significant"
+  )
+)
+```
+
+Nested linear regression models identified significant institutional associations in 11 of the 14 subcortical brain regions after adjusting for age, sex, eTIV, and participant group and applying Benjamini-Hochberg correction. The right caudate, left putamen, and right pallidum did not demonstrate statistically significant institutional associations. These findings suggest that institutional variability persists after accounting for measured demographic and biological characteristics. However, without detailed scanner and acquisition metadata, these differences cannot be attributed exclusively to technical batch effects.
+
+#### Assessment of Harmonization Feasibility
+
+Before applying data harmonization, we assessed whether institutional differences could be distinguished from differences in participant characteristics, including age, sex, and participant group. A statistical design matrix was constructed to evaluate whether these variables could be included together without perfect multicollinearity.
+
+```{r}
+#| label: harmonization-feasibility
+
+# Prepare participant-level data for harmonization
+data_harmonization <- data_eda |>
+  mutate(
+    prefix_family = factor(prefix_family),
+    group = factor(group)
+  )
+
+# Verify participant assignments
+cat("Participants:", nrow(data_harmonization), "\n")
+
+cat(
+  "Missing institutional assignments:",
+  sum(is.na(data_harmonization$prefix_family)),
+  "\n"
+)
+
+# Construct the design matrix
+combat_design <- model.matrix(
+  ~ prefix_family + age + sexisMale + group,
+  data = data_harmonization
+)
+
+# Assess matrix rank
+design_rank <- qr(combat_design)$rank
+design_columns <- ncol(combat_design)
+
+cat("Participants in design matrix:", nrow(combat_design), "\n")
+cat("Number of columns:", design_columns, "\n")
+cat("Matrix rank:", design_rank, "\n")
+
+if (design_rank == design_columns) {
+  cat("The design matrix is full rank.\n")
+} else {
+  cat("The design matrix is rank deficient.\n")
+}
+```
+
+The harmonization feasibility assessment included 607 participants with no missing institutional assignments. The design matrix contained 10 columns and had a rank of 10, indicating no perfect multicollinearity among institution, age, sex, and participant group. This suggests that these variables can be included simultaneously in a statistical model.
+
+However, although the contributing institutions were identified, detailed scanner characteristics and acquisition protocols were unavailable. Furthermore, differences in participant group composition across institutions may complicate the separation of technical and biological variability. Therefore, a full-rank design matrix alone was insufficient to establish the appropriateness of formal data harmonization.
+
+#### Assessment of Participant Group Overlap Across Institutions
+
+Before applying harmonization, we examined whether controls and non-controls were represented across the seven institutional groups. Uneven participant group composition may make it difficult to distinguish institutional variability from biological differences between groups.
+
+Participant counts and percentages were calculated within each institution to assess group overlap and identify institutions containing only one participant group.
+
+```{r}
+#| label: tbl-group-overlap
+#| tbl-cap: "Participant Group Overlap Across Institutions"
+
+# Calculate participant counts and percentages
+group_overlap <- data_harmonization |>
+  count(prefix_family, group, name = "n") |>
+  group_by(prefix_family) |>
+  mutate(
+    total = sum(n),
+    percentage = round(100 * n / total, 1)
+  ) |>
+  ungroup()
+
+# Create summary table
+overlap_summary <- group_overlap |>
+  select(prefix_family, group, n, percentage) |>
+  pivot_wider(
+    names_from = group,
+    values_from = c(n, percentage),
+    names_glue = "{.value}_{group}",
+    values_fill = 0
+  ) |>
+  mutate(
+    Composition = case_when(
+      n_Control > 0 & `n_Non-control` > 0 ~ "Both groups",
+      n_Control > 0 ~ "Control only",
+      `n_Non-control` > 0 ~ "Non-control only",
+      TRUE ~ "No participants"
+    )
+  ) |>
+  select(
+    prefix_family,
+    n_Control,
+    percentage_Control,
+    `n_Non-control`,
+    `percentage_Non-control`,
+    Composition
+  )
+
+# Display formatted table
+knitr::kable(
+  overlap_summary,
+  col.names = c(
+    "Institution",
+    "Control (n)",
+    "Control (%)",
+    "Non-control (n)",
+    "Non-control (%)",
+    "Group Composition"
+  ),
+  digits = 1
+)
+```
+
+Six of the seven institutions contained both controls and non-controls, although participant group proportions varied considerably. HUM contained exclusively controls, while NOR, NYU, and PIT had predominantly control participants. This imbalance may complicate the separation of institutional effects from biological differences between participant groups. Although the design matrix was full rank, limited group overlap and unavailable scanner metadata remained important considerations for formal data harmonization.
+
+Based on the assessment of institutional variability, model identifiability, participant group overlap, and available acquisition metadata, ComBat harmonization was performed using institution as the batch variable. Although participant group imbalance and unavailable scanner metadata remained important limitations, the full-rank design matrix supported proceeding with exploratory institution-level harmonization. Institution-adjusted regression was also performed separately to compare conventional statistical adjustment with ComBat harmonization.
+
+### ComBat Harmonization
+
+ComBat harmonization was selected to investigate whether institution-related variability in regional brain volumes could be reduced while accounting for biological and anatomical characteristics. Institutional groups were used as the batch variable, while age, sex, participant group, and estimated total intracranial volume (eTIV) were included as covariates. Because detailed scanner and acquisition metadata were unavailable, this analysis was considered exploratory institution-level harmonization rather than scanner-level harmonization.
+
+#### Data Preparation for Harmonization
+
+Prior to harmonization, regional brain volume measurements were organized into a matrix, with brain regions represented by rows and participants represented by columns. The batch variable and covariate design matrix were prepared, and data completeness and model rank were assessed.
+
+```{r}
+#| label: combat-data-preparation
+
+# Prepare participant-level data
+combat_data <- data_eda |>
+  mutate(
+    prefix_family = factor(prefix_family),
+    group = factor(group),
+    sexisMale = factor(sexisMale)
+  )
+
+# Create brain volume matrix
+brain_matrix <- t(
+  as.matrix(combat_data[, brain_cols])
+)
+
+# Define institution as the batch variable
+batch <- combat_data$prefix_family
+
+# Create biological covariate matrix
+covariates <- model.matrix(
+  ~ age + sexisMale + group +
+    EstimatedTotalIntraCranialVol,
+  data = combat_data
+)
+
+# Check matrix dimensions
+dim(brain_matrix)
+dim(covariates)
+
+# Check missing values
+sum(is.na(brain_matrix))
+sum(is.na(covariates))
+sum(is.na(batch))
+```
+
+#### Assessment of ComBat Model Suitability
+
+The combined design matrix was assessed to determine whether institutional effects could be estimated separately from age, sex, participant group, and eTIV. Institutional sample sizes and within-institution variation in regional brain volumes were also examined to assess suitability for ComBat harmonization.
+
+```{r}
+#| label: combat-model-assessment
+
+# Create combined design matrix
+combat_design <- model.matrix(
+  ~ prefix_family + age + sexisMale +
+    group + EstimatedTotalIntraCranialVol,
+  data = combat_data
+)
+
+# Check model rank
+rank_summary <- data.frame(
+  Check = c(
+    "Number of participants",
+    "Number of model columns",
+    "Model rank",
+    "Full rank"
+  ),
+  Result = c(
+    nrow(combat_design),
+    ncol(combat_design),
+    qr(combat_design)$rank,
+    ifelse(
+      qr(combat_design)$rank == ncol(combat_design),
+      "Yes",
+      "No"
+    )
+  )
+)
+
+knitr::kable(
+  rank_summary,
+  caption = "ComBat Design Matrix Assessment"
+)
+
+# Check institutional sample sizes
+knitr::kable(
+  table(batch),
+  col.names = c("Institution", "Participants (n)"),
+  caption = "Institutional Batch Sizes for ComBat"
+)
+
+# Check for zero variance within institutions
+zero_variance <- sapply(levels(batch), function(b) {
+  apply(
+    brain_matrix[, batch == b, drop = FALSE],
+    1,
+    var
+  ) == 0
+})
+
+sum(zero_variance)
+```
+
+#### Implementation of ComBat Harmonization
+
+ComBat harmonization was performed using the sva package in R (Leek et al., 2012). Institutional groups were specified as the batch variable, while age, sex, participant group, and eTIV were included as covariates to preserve their modeled associations with regional brain volumes. A parametric empirical Bayes approach was used to adjust institution-related differences in the location and scale of regional brain volume distributions (Johnson et al., 2007). The harmonized measurements were stored separately from the original measurements to allow direct comparison before and after harmonization.
+
+```{r}
+#| label: combat-harmonization
+
+# Perform ComBat harmonization
+harmonized_matrix <- sva::ComBat(
+  dat = brain_matrix,
+  batch = batch,
+  mod = covariates,
+  par.prior = TRUE,
+  prior.plots = FALSE
+)
+
+# Check harmonized matrix dimensions
+dim(harmonized_matrix)
+
+# Check for missing and non-finite values
+sum(is.na(harmonized_matrix))
+sum(!is.finite(harmonized_matrix))
+
+# Create harmonized dataset
+data_harmonized <- combat_data
+
+# Replace original brain volumes with harmonized values
+data_harmonized[, brain_cols] <- as.data.frame(
+  t(harmonized_matrix)
+)
+
+# Check dataset dimensions
+dim(data_harmonized)
+```
+
+#### Comparison of Regional Brain Volumes Before and After Harmonization
+
+Regional brain volume distributions were compared before and after ComBat harmonization using boxplots. These visualizations were used to assess changes in the median, spread, and overall distribution of brain volume measurements across institutional groups.
+
+```{r}
+#| label: fig-combat-comparison
+#| fig-cap: "Regional brain volume distributions before and after ComBat harmonization."
+#| fig-width: 12
+#| fig-height: 14
+
+# Combine original and harmonized measurements
+combat_comparison <- bind_rows(
+  data_eda |>
+    select(prefix_family, all_of(brain_cols)) |>
+    mutate(Processing = "Before Harmonization"),
+  data_harmonized |>
+    select(prefix_family, all_of(brain_cols)) |>
+    mutate(Processing = "After Harmonization")
+) |>
+  pivot_longer(
+    cols = all_of(brain_cols),
+    names_to = "Region",
+    values_to = "Volume"
+  )
+
+# Set the display order
+combat_comparison$Processing <- factor(
+  combat_comparison$Processing,
+  levels = c(
+    "Before Harmonization",
+    "After Harmonization"
+  )
+)
+
+# Compare regional brain volumes
+ggplot(
+  combat_comparison,
+  aes(
+    x = prefix_family,
+    y = Volume,
+    fill = Processing
+  )
+) +
+  geom_boxplot(
+  outlier.size = 0.5,
+  alpha = 0.8,
+  staplewidth = 0.5
+) +
+  facet_wrap(
+  ~ Region,
+  scales = "free_y",
+  ncol = 2,
+  labeller = labeller(
+    Region = function(x) gsub("_", " ", x)
+  )
+) +
+  scale_fill_manual(
+    values = c("#4C78A8", "#E58C62")
+  ) +
+  labs(
+    title = "Regional Brain Volumes Before and After ComBat",
+    x = "Institution",
+    y = "Brain Volume (mm³)",
+    fill = "Processing"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "bottom",
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+```
+
+#### Evaluation of Harmonization Effectiveness
+
+To evaluate the effectiveness of ComBat harmonization, institutional associations with regional brain volumes were examined before and after harmonization using nested linear regression models. The reduced model included age, sex, participant group, and eTIV, while the full model additionally included institution.
+
+An F-test was used to compare the reduced and full models for each brain region. The Benjamini-Hochberg procedure was applied to account for multiple comparisons. Partial R-squared values were also calculated to quantify the proportion of residual variability explained by institution before and after harmonization.
+
+```{r}
+#| label: tbl-combat-effectiveness
+#| tbl-cap: "Institutional effects before and after ComBat harmonization."
+
+# Function to assess institutional effects
+assess_institution <- function(dataset, region) {
+
+  reduced_model <- lm(
+    reformulate(
+      c("age", "sexisMale", "group",
+        "EstimatedTotalIntraCranialVol"),
+      response = region
+    ),
+    data = dataset
+  )
+
+  full_model <- update(
+    reduced_model,
+    . ~ . + prefix_family
+  )
+
+  comparison <- anova(reduced_model, full_model)
+
+  data.frame(
+    P_value = comparison$`Pr(>F)`[2],
+    Partial_R2 = 1 - deviance(full_model) /
+      deviance(reduced_model)
+  )
+}
+
+# Assess institutional effects before harmonization
+before_results <- bind_rows(
+  lapply(brain_cols, function(region) {
+    assess_institution(combat_data, region)
+  })
+)
+
+# Assess institutional effects after harmonization
+after_results <- bind_rows(
+  lapply(brain_cols, function(region) {
+    assess_institution(data_harmonized, region)
+  })
+)
+
+# Combine results
+harmonization_results <- data.frame(
+  Region = brain_cols,
+  Before_P = before_results$P_value,
+  After_P = after_results$P_value,
+  Before_R2 = before_results$Partial_R2,
+  After_R2 = after_results$Partial_R2
+) |>
+  mutate(
+    Before_FDR = p.adjust(Before_P, method = "BH"),
+    After_FDR = p.adjust(After_P, method = "BH")
+  )
+
+# Display results
+harmonization_results |>
+  transmute(
+    Region = gsub("_", " ", Region),
+    `Before Adjusted P` = format.pval(
+      Before_FDR, digits = 3, eps = 0.0001
+    ),
+    `After Adjusted P` = format.pval(
+      After_FDR, digits = 3, eps = 0.0001
+    ),
+    `Before Partial R2` = round(Before_R2, 4),
+    `After Partial R2` = round(After_R2, 4)
+  ) |>
+  knitr::kable()
+```
+
+#### Reduction in Institutional Variability Following Harmonization
+
+Partial R-squared values were compared before and after ComBat harmonization to visualize the reduction in regional brain volume variability associated with institution after accounting for biological and anatomical covariates.
+
+```{r}
+#| label: fig-combat-institution-effects
+#| fig-cap: "Partial R-squared values for institutional effects before and after ComBat harmonization."
+#| fig-width: 10
+#| fig-height: 7
+
+# Prepare results for visualization
+r2_comparison <- harmonization_results |>
+  select(Region, Before_R2, After_R2) |>
+  mutate(Region = gsub("_", " ", Region)) |>
+  pivot_longer(
+    cols = c(Before_R2, After_R2),
+    names_to = "Processing",
+    values_to = "Partial_R2"
+  ) |>
+  mutate(
+    Processing = factor(
+      Processing,
+      levels = c("Before_R2", "After_R2"),
+      labels = c(
+        "Before Harmonization",
+        "After Harmonization"
+      )
+    )
+  )
+
+# Visualize institutional effects
+ggplot(
+  r2_comparison,
+  aes(
+    x = Region,
+    y = Partial_R2,
+    fill = Processing
+  )
+) +
+  geom_col(position = "dodge", width = 0.7) +
+  coord_flip() +
+  scale_fill_manual(
+    values = c("#4C78A8", "#E58C62")
+  ) +
+  labs(
+    title = "Institutional Effects Before and After ComBat",
+    x = "Brain Region",
+    y = "Partial R-squared",
+    fill = "Processing"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "bottom"
+  )
+```
+
+### Statistical Analysis
+
+#### Univariate Statistical Analysis
+
+Univariate statistical analysis was performed to examine differences in regional brain volumes between controls and non-controls. Each of the 14 subcortical brain regions was analyzed separately using Welch's two-sample t-test, which compares means between two independent groups without assuming equal variances.
+
+The analysis included 607 participants without adjusting for age, sex, estimated total intracranial volume (eTIV), or institution. The Benjamini-Hochberg (BH) procedure was applied to account for multiple comparisons (Benjamini & Hochberg, 1995).
+
+```{r}
+#| label: tbl-univariate-results
+#| tbl-cap: "Univariate Comparison of Regional Brain Volumes Between Controls and Non-controls"
+
+# Prepare regional brain volume data
+brain_long <- data_eda |>
+  select(record_id, group, all_of(brain_cols)) |>
+  pivot_longer(
+    cols = all_of(brain_cols),
+    names_to = "region",
+    values_to = "volume"
+  )
+
+# Perform Welch's two-sample t-test
+univariate_results <- brain_long |>
+  group_by(region) |>
+  summarise(
+    control_mean = mean(volume[group == "Control"], na.rm = TRUE),
+    noncontrol_mean = mean(volume[group == "Non-control"], na.rm = TRUE),
+    p_value = t.test(
+      volume ~ group,
+      var.equal = FALSE
+    )$p.value,
+    .groups = "drop"
+  ) |>
+  mutate(
+    adjusted_p = p.adjust(p_value, method = "BH"),
+    significant = adjusted_p < 0.05
+  ) |>
+  arrange(adjusted_p)
+
+# Display formatted results
+knitr::kable(
+  univariate_results |>
+    mutate(
+      region = gsub("_", " ", region),
+      mean_difference = control_mean - noncontrol_mean,
+      p_value = format.pval(p_value, digits = 3, eps = 0.0001),
+      adjusted_p = format.pval(adjusted_p, digits = 3, eps = 0.0001),
+      significant = ifelse(significant, "Yes", "No")
+    ) |>
+    select(
+      region,
+      control_mean,
+      noncontrol_mean,
+      mean_difference,
+      p_value,
+      adjusted_p,
+      significant
+    ),
+  col.names = c(
+    "Brain Region",
+    "Control Mean",
+    "Non-control Mean",
+    "Mean Difference",
+    "P-value",
+    "BH-adjusted P-value",
+    "Significant"
+  ),
+  digits = 2,
+  row.names = FALSE
+)
+```
+
+*Note:* Mean differences were calculated as the control mean minus the non-control mean. Positive values indicate larger average brain volumes in controls, while negative values indicate larger average volumes in non-controls.
+
+#### Multivariable Linear Regression
+
+Multivariable linear regression was performed to examine the association between participant group and regional brain volumes after adjusting for age, sex, and estimated total intracranial volume (eTIV). Separate regression models were fitted for each of the 14 subcortical brain regions, with participant group as the primary variable of interest.
+
+Regression coefficients, standard errors, p-values, and Benjamini-Hochberg (BH)-adjusted p-values were calculated for each brain region. Statistical significance was defined as a BH-adjusted p-value below 0.05.
+
+```{r}
+#| label: tbl-multivariable-results
+#| tbl-cap: "Multivariable Linear Regression Results for Regional Brain Volumes"
+
+# Fit adjusted linear regression models
+multivariable_results <- lapply(brain_cols, function(region) {
+
+  # Create regression formula
+  formula <- as.formula(
+    paste0(
+      "`", region, "` ~ isControl + age + sexisMale + ",
+      "EstimatedTotalIntraCranialVol"
+    )
+  )
+
+  # Fit linear regression model
+  model <- lm(formula, data = data_clean)
+
+  # Extract participant group coefficient
+  model_results <- summary(model)$coefficients
+
+  data.frame(
+    region = region,
+    coefficient = model_results["isControlTRUE", "Estimate"],
+    standard_error = model_results["isControlTRUE", "Std. Error"],
+    p_value = model_results["isControlTRUE", "Pr(>|t|)"]
+  )
+}) |>
+  bind_rows() |>
+  mutate(
+    adjusted_p = p.adjust(p_value, method = "BH"),
+    significant = if_else(adjusted_p < 0.05, "Yes", "No")
+  ) |>
+  arrange(adjusted_p)
+
+# Display formatted results
+knitr::kable(
+  multivariable_results |>
+    mutate(
+      region = gsub("_", " ", region),
+      p_value = format.pval(p_value, digits = 3, eps = 0.0001),
+      adjusted_p = format.pval(adjusted_p, digits = 3, eps = 0.0001)
+    ),
+  col.names = c(
+    "Brain Region",
+    "Coefficient",
+    "Standard Error",
+    "P-value",
+    "BH-adjusted P-value",
+    "Significant"
+  ),
+  digits = 2,
+  row.names = FALSE
+)
+```
+
+*Note:* Regression coefficients represent the estimated difference in regional brain volume between controls and non-controls after adjusting for age, sex, and eTIV. Positive coefficients indicate larger adjusted volumes in controls, while negative coefficients indicate larger adjusted volumes in non-controls. BH-adjusted p-values account for multiple comparisons across 14 brain regions.
+
+#### Multivariable Regression Adjusting for Institution
+
+An additional multivariable regression analysis was performed to examine whether associations between participant group and regional brain volumes remained after accounting for institutional variability.
+
+Separate regression models were fitted for each of the 14 subcortical brain regions, including participant group, age, sex, estimated total intracranial volume (eTIV), and institution.
+
+Institution was included as a categorical covariate to account for systematic differences across the seven institutional groups. However, because detailed scanner characteristics and acquisition protocols were unavailable, institutional differences could not be attributed exclusively to technical effects.
+
+```{r}
+#| label: tbl-site-adjusted-regression
+#| tbl-cap: "Multivariable Regression Results Adjusted for Institution"
+
+# Confirm institutional classification is available
+stopifnot("prefix_family" %in% names(data_eda))
+
+# Prepare analysis dataset
+site_adjusted_data <- data_eda |>
+  mutate(
+    group = factor(
+      group,
+      levels = c("Non-control", "Control")
+    ),
+    prefix_family = factor(prefix_family),
+    sexisMale = factor(sexisMale)
+  )
+
+# Fit a separate adjusted model for each brain region
+site_adjusted_results <- lapply(brain_cols, function(region) {
+
+  model_data <- site_adjusted_data |>
+    select(
+      all_of(region),
+      group,
+      age,
+      sexisMale,
+      EstimatedTotalIntraCranialVol,
+      prefix_family
+    ) |>
+    drop_na()
+
+  # Fit regression model
+  model <- lm(
+    reformulate(
+      c(
+        "group",
+        "age",
+        "sexisMale",
+        "EstimatedTotalIntraCranialVol",
+        "prefix_family"
+      ),
+      response = region
+    ),
+    data = model_data
+  )
+
+  # Extract participant group coefficient
+  model_results <- broom::tidy(model)
+
+  group_result <- model_results |>
+    filter(term == "groupControl")
+
+  tibble(
+    region = region,
+    coefficient = group_result$estimate,
+    standard_error = group_result$std.error,
+    p_value = group_result$p.value
+  )
+
+}) |>
+  bind_rows() |>
+  mutate(
+    adjusted_p = p.adjust(p_value, method = "BH"),
+    significant = if_else(adjusted_p < 0.05, "Yes", "No")
+  ) |>
+  arrange(adjusted_p)
+
+# Display formatted results
+knitr::kable(
+  site_adjusted_results |>
+    mutate(
+      region = gsub("_", " ", region),
+      p_value = format.pval(p_value, digits = 3, eps = 0.0001),
+      adjusted_p = format.pval(adjusted_p, digits = 3, eps = 0.0001)
+    ),
+  col.names = c(
+    "Brain Region",
+    "Coefficient",
+    "Standard Error",
+    "P-value",
+    "BH-adjusted P-value",
+    "Significant"
+  ),
+  digits = 2,
+  row.names = FALSE
+)
+```
+
+*Note:* Regression coefficients represent the estimated difference in regional brain volume between controls and non-controls after adjusting for age, sex, eTIV, and institution. Positive coefficients indicate larger adjusted volumes in controls, while negative coefficients indicate larger adjusted volumes in non-controls. BH-adjusted p-values account for multiple comparisons across 14 brain regions. Institutional adjustment does not constitute formal data harmonization.
+
+#### Multivariable Statistical Analysis Following ComBat Harmonization
+
+Following ComBat harmonization, multivariable linear regression was performed to examine associations between participant group and harmonized regional brain volumes while adjusting for age, sex, and estimated total intracranial volume (eTIV).
+
+The Benjamini-Hochberg procedure was applied to account for multiple comparisons across the 14 brain regions. Results were compared with those obtained from the original and institution-adjusted analyses to assess changes in participant group associations following harmonization.
+
+```{r}
+#| label: tbl-harmonized-regression
+#| tbl-cap: "Multivariable regression results following ComBat harmonization."
+
+# Set non-control as the reference group
+data_harmonized$group <- factor(
+  data_harmonized$group,
+  levels = c("Non-control", "Control")
+)
+
+# Perform regression for each brain region
+harmonized_results <- bind_rows(
+  lapply(brain_cols, function(region) {
+
+    model <- lm(
+      reformulate(
+        c(
+          "group",
+          "age",
+          "sexisMale",
+          "EstimatedTotalIntraCranialVol"
+        ),
+        response = region
+      ),
+      data = data_harmonized
+    )
+
+    broom::tidy(model) |>
+      filter(term == "groupControl") |>
+      mutate(Region = region)
+  })
+) |>
+  mutate(
+    Adjusted_P = p.adjust(p.value, method = "BH"),
+    Significant = ifelse(
+      Adjusted_P < 0.05, "Yes", "No"
+    )
+  ) |>
+  arrange(Adjusted_P)
+
+# Display regression results
+harmonized_results |>
+  transmute(
+    Region = gsub("_", " ", Region),
+    Estimate = round(estimate, 2),
+    `Standard Error` = round(std.error, 2),
+    `P-value` = format.pval(
+      p.value, digits = 3, eps = 0.0001
+    ),
+    `Adjusted P-value` = format.pval(
+      Adjusted_P, digits = 3, eps = 0.0001
+    ),
+    Significant
+  ) |>
+  knitr::kable()
+```
+
+#### Comparison of Statistical Models
+
+The results from the univariate analysis, multivariable regression, institution-adjusted regression, and ComBat-harmonized regression were compared to evaluate how covariate adjustment and data harmonization influenced the associations between participant group and regional brain volumes.
+
+The univariate analysis examined unadjusted group differences, while the multivariable regression accounted for age, sex, and estimated total intracranial volume (eTIV). The institution-adjusted regression additionally included institution as a categorical covariate. The ComBat-harmonized regression examined group differences using harmonized brain volumes while adjusting for age, sex, and eTIV.
+
+Benjamini-Hochberg-adjusted p-values were compared across all 14 brain regions to identify associations that remained statistically significant across analyses and those that changed following covariate adjustment or harmonization. Statistical significance was defined as a BH-adjusted p-value below 0.05.
+
+```{r}
+#| label: tbl-model-comparison
+#| tbl-cap: "Comparison of Statistical Significance Across Four Analyses"
+
+# Combine adjusted p-values from all four analyses
+model_comparison <- univariate_results |>
+  select(
+    region,
+    univariate_p = adjusted_p
+  ) |>
+  left_join(
+    multivariable_results |>
+      select(
+        region,
+        multivariable_p = adjusted_p
+      ),
+    by = "region"
+  ) |>
+  left_join(
+    site_adjusted_results |>
+      select(
+        region,
+        site_adjusted_p = adjusted_p
+      ),
+    by = "region"
+  ) |>
+  left_join(
+    harmonized_results |>
+      select(
+        region = Region,
+        harmonized_p = Adjusted_P
+      ),
+    by = "region"
+  ) |>
+  mutate(
+    univariate_sig = univariate_p < 0.05,
+    multivariable_sig = multivariable_p < 0.05,
+    site_adjusted_sig = site_adjusted_p < 0.05,
+    harmonized_sig = harmonized_p < 0.05,
+    significant_models = (
+      univariate_sig +
+      multivariable_sig +
+      site_adjusted_sig +
+      harmonized_sig
+    )
+  ) |>
+  arrange(
+    desc(significant_models),
+    harmonized_p
+  )
+
+# Create summary table
+comparison_table <- model_comparison |>
+  transmute(
+    region,
+    univariate_p,
+    multivariable_p,
+    site_adjusted_p,
+    harmonized_p,
+    significant_models
+  )
+
+# Display formatted results
+knitr::kable(
+  comparison_table |>
+    mutate(
+      region = gsub("_", " ", region),
+      univariate_p = format.pval(
+        univariate_p, digits = 3, eps = 0.0001
+      ),
+      multivariable_p = format.pval(
+        multivariable_p, digits = 3, eps = 0.0001
+      ),
+      site_adjusted_p = format.pval(
+        site_adjusted_p, digits = 3, eps = 0.0001
+      ),
+      harmonized_p = format.pval(
+        harmonized_p, digits = 3, eps = 0.0001
+      )
+    ),
+  col.names = c(
+    "Brain Region",
+    "Univariate BH-p",
+    "Multivariable BH-p",
+    "Institution-adjusted BH-p",
+    "ComBat BH-p",
+    "Significant Models"
+  ),
+  row.names = FALSE
+)
+```
+
+*Note:* BH-p represents the Benjamini-Hochberg-adjusted p-value. The multivariable regression adjusted for age, sex, and eTIV, while the institution-adjusted regression additionally included institution. The ComBat regression used harmonized regional brain volumes while adjusting for age, sex, and eTIV. The number of significant models indicates how many of the four analyses identified a statistically significant group association. Post-harmonization results are interpreted as exploratory because participant group was included as a covariate during harmonization and the same dataset was used for subsequent statistical analysis.
+
+#### Assessment of Biological Covariate Preservation
+
+To further evaluate the effectiveness of ComBat harmonization, associations between regional brain volumes and biological covariates were compared before and after harmonization.
+
+For each of the 14 brain regions, multivariable linear regression was performed on the original data while adjusting for institution, age, sex, participant group, and estimated total intracranial volume (eTIV). Following harmonization, regression models were fitted using the same biological covariates without institution.
+
+Regression coefficients and 95% confidence intervals for age, sex, and eTIV were compared to assess whether the direction and magnitude of these associations remained consistent following harmonization.
+
+Pearson correlation coefficients were calculated to assess the linear relationship between regression coefficients before and after harmonization across the 14 brain regions. Directional consistency, mean absolute coefficient changes, and maximum absolute coefficient changes were also evaluated. Scatterplots were generated to visualize coefficient agreement, with brain regions distinguished by hemisphere and a diagonal reference line representing identical coefficient estimates. Absolute coefficient changes were interpreted separately for each covariate because of differences in measurement scales.
+
+As these covariates were included in the ComBat model, this analysis provides a descriptive assessment of biological covariate preservation rather than independent validation.
+
+```{r}
+#| label: covariate-preservation-preparation
+
+# Prepare original data
+covariate_before <- data_eda |>
+  mutate(
+    group = factor(group, levels = c("Non-control", "Control")),
+    sexisMale = factor(sexisMale, levels = c(FALSE, TRUE)),
+    prefix_family = factor(prefix_family)
+  )
+
+# Prepare harmonized data
+covariate_after <- data_harmonized |>
+  mutate(
+    group = factor(group, levels = c("Non-control", "Control")),
+    sexisMale = factor(sexisMale, levels = c(FALSE, TRUE)),
+    prefix_family = factor(prefix_family)
+  )
+
+# Verify consistent sex coding
+identical(
+  covariate_before$sexisMale,
+  covariate_after$sexisMale
+)
+```
+
+```{r}
+#| label: biological-covariate-regression
+
+# Biological covariates of interest
+biological_terms <- c(
+  "age",
+  "sexisMaleTRUE",
+  "EstimatedTotalIntraCranialVol"
+)
+
+# Compare regression models for each brain region
+covariate_results <- bind_rows(
+  lapply(brain_cols, function(region) {
+
+    # Before harmonization: adjust for institution
+    before_model <- lm(
+      reformulate(
+        c("age", "sexisMale", "group",
+          "EstimatedTotalIntraCranialVol",
+          "prefix_family"),
+        response = region
+      ),
+      data = covariate_before
+    )
+
+    # After harmonization
+    after_model <- lm(
+      reformulate(
+        c("age", "sexisMale", "group",
+          "EstimatedTotalIntraCranialVol"),
+        response = region
+      ),
+      data = covariate_after
+    )
+
+    bind_rows(
+      broom::tidy(before_model, conf.int = TRUE) |>
+        mutate(Processing = "Before Harmonization"),
+
+      broom::tidy(after_model, conf.int = TRUE) |>
+        mutate(Processing = "After Harmonization")
+    ) |>
+      filter(term %in% biological_terms) |>
+      mutate(Region = region)
+  })
+)
+
+# Improve covariate labels and processing order
+covariate_results <- covariate_results |>
+  mutate(
+    Covariate = recode(
+      term,
+      "age" = "Age",
+      "sexisMaleTRUE" = "Sex (Male vs. Female)",
+      "EstimatedTotalIntraCranialVol" = "eTIV"
+    ),
+    Covariate = factor(
+      Covariate,
+      levels = c("Age", "Sex (Male vs. Female)", "eTIV")
+    ),
+    Processing = factor(
+      Processing,
+      levels = c(
+        "Before Harmonization",
+        "After Harmonization"
+      )
+    )
+  )
+
+# Verify regression results
+table(
+  covariate_results$Covariate,
+  covariate_results$Processing
+)
+```
+
+```{r}
+#| label: tbl-covariate-preservation
+#| tbl-cap: "Biological Covariate Associations Before and After ComBat Harmonization"
+
+# Prepare comparison table
+covariate_comparison <- covariate_results |>
+  select(
+    Region,
+    Covariate,
+    Processing,
+    estimate,
+    conf.low,
+    conf.high
+  ) |>
+  pivot_wider(
+    names_from = Processing,
+    values_from = c(estimate, conf.low, conf.high)
+  ) |>
+  arrange(Covariate, Region)
+
+# Create formatted table
+covariate_comparison |>
+  mutate(
+    Region = gsub("_", " ", Region),
+    Before = sprintf(
+      "%.4f [%.4f, %.4f]",
+      `estimate_Before Harmonization`,
+      `conf.low_Before Harmonization`,
+      `conf.high_Before Harmonization`
+    ),
+    After = sprintf(
+      "%.4f [%.4f, %.4f]",
+      `estimate_After Harmonization`,
+      `conf.low_After Harmonization`,
+      `conf.high_After Harmonization`
+    ),
+    `Same Direction` = ifelse(
+      sign(`estimate_Before Harmonization`) ==
+        sign(`estimate_After Harmonization`),
+      "Yes",
+      "No"
+    )
+  ) |>
+  select(
+    Region,
+    Covariate,
+    Before,
+    After,
+    `Same Direction`
+  ) |>
+  knitr::kable(
+    col.names = c(
+      "Brain Region",
+      "Covariate",
+      "Before ComBat (95% CI)",
+      "After ComBat (95% CI)",
+      "Same Direction"
+    )
+  )
+```
+
+```{r}
+#| label: fig-covariate-preservation
+#| fig-cap: "Comparison of biological covariate regression coefficients before and after ComBat harmonization. The dashed diagonal represents identical coefficient estimates. Pearson correlation coefficients summarize the linear relationship between estimates."
+#| fig-width: 10
+#| fig-height: 5
+
+# Identify brain hemisphere
+covariate_plot_data <- covariate_comparison |>
+  mutate(
+    Hemisphere = ifelse(
+      grepl("^Left", Region),
+      "Left", "Right"
+    )
+  )
+
+# Calculate correlation for each covariate
+covariate_correlations <- covariate_plot_data |>
+  group_by(Covariate) |>
+  summarise(
+    Correlation = cor(
+      `estimate_Before Harmonization`,
+      `estimate_After Harmonization`
+    ),
+    .groups = "drop"
+  ) |>
+  mutate(
+    Label = paste0(
+      "r = ", sprintf("%.5f", Correlation)
+    )
+  )
+
+# Visualize coefficient agreement
+ggplot(
+  covariate_plot_data,
+  aes(
+    x = `estimate_Before Harmonization`,
+    y = `estimate_After Harmonization`
+  )
+) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    color = "gray50"
+  ) +
+  geom_point(
+    aes(color = Hemisphere),
+    size = 3,
+    alpha = 0.8
+  ) +
+  geom_text(
+    data = covariate_correlations,
+    aes(x = -Inf, y = Inf, label = Label),
+    inherit.aes = FALSE,
+    hjust = -0.2,
+    vjust = 1.5,
+    size = 4
+  ) +
+  facet_wrap(
+    ~ Covariate,
+    scales = "free",
+    nrow = 1
+  ) +
+  scale_color_manual(
+    values = c(
+      "Left" = "#355C8A",
+      "Right" = "#E07A45"
+    )
+  ) +
+  labs(
+    title = "Biological Covariate Associations Before and After ComBat",
+    subtitle = "Each point represents one brain region",
+    x = "Regression Coefficient Before Harmonization",
+    y = "Regression Coefficient After Harmonization",
+    color = "Hemisphere"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    strip.text = element_text(face = "bold"),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom"
+  )
+```
+
+```{r}
+#| label: tbl-covariate-preservation-summary
+#| tbl-cap: "Summary of Biological Covariate Preservation Following ComBat Harmonization"
+
+covariate_summary <- covariate_comparison |>
+  group_by(Covariate) |>
+  summarise(
+    Regions = n(),
+
+    Same_Direction = sum(
+      sign(`estimate_Before Harmonization`) ==
+        sign(`estimate_After Harmonization`)
+    ),
+
+    Correlation = cor(
+      `estimate_Before Harmonization`,
+      `estimate_After Harmonization`
+    ),
+
+    Mean_Absolute_Change = mean(
+      abs(
+        `estimate_After Harmonization` -
+          `estimate_Before Harmonization`
+      )
+    ),
+
+    Maximum_Absolute_Change = max(
+      abs(
+        `estimate_After Harmonization` -
+          `estimate_Before Harmonization`
+      )
+    ),
+
+    .groups = "drop"
+  )
+
+covariate_summary |>
+  mutate(
+    Correlation = sprintf("%.5f", Correlation),
+    Mean_Absolute_Change = sprintf(
+      "%.6f", Mean_Absolute_Change
+    ),
+    Maximum_Absolute_Change = sprintf(
+      "%.6f", Maximum_Absolute_Change
+    )
+  ) |>
+  knitr::kable(
+    col.names = c(
+      "Covariate",
+      "Regions",
+      "Same Direction",
+      "Pearson r",
+      "Mean Absolute Change",
+      "Maximum Absolute Change"
+    )
+  )
+```
 
 ## Results {#sec-results}
 
-Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
+### Data Quality and Assessment
+
+The original dataset contained 612 participants and 21 variables, including demographic characteristics, participant identifiers, FreeSurfer processing information, and structural brain measurements. Of these participants, 305 (49.8%) were classified as controls and 307 (50.2%) as non-controls. All participants were processed using FreeSurfer version 7.
+
+Initial missing-value assessment identified 498 missing values in `penn_record_id`. No missing values (`NA`) were identified across the 14 regional brain volume measurements.
+
+Further quality-control assessment identified five participants (0.8%) with zero-valued measurements across all 14 brain regions and an estimated total intracranial volume of zero, suggesting unsuccessful or incomplete FreeSurfer segmentation. These participants included two controls and three non-controls.
+
+Following their exclusion, the final analytical dataset contained 607 participants, including 303 controls and 304 non-controls.
+
+### Exploratory Data Analysis Results
+
+Exploratory analysis was performed on 607 participants across 14 subcortical brain regions, representing seven bilateral structures. All participants were processed using FreeSurfer version 7 (@fig-freesurfer-versions).
+
+Histograms showed that regional brain volumes were generally unimodal and approximately bell-shaped, although some regions exhibited skewness and potential outliers (@fig-brain-distribution). Boxplots comparing controls and non-controls showed substantial overlap in regional brain volumes, with differences in median measurements across selected regions (@fig-group-comparison).
+
+The distribution of estimated total intracranial volume (eTIV) was approximately unimodal, with considerable variability across participants (@fig-icv-distribution). These findings supported the inclusion of eTIV as a covariate in subsequent regression analyses.
+
+Analysis of participant identifiers identified 24 distinct ID prefixes across the cleaned dataset (@fig-prefix-distribution). Participants were subsequently classified into seven institutional groups using their participant identifiers.
+
+Participant distribution varied considerably across institutions. EMO represented the largest proportion of the cleaned dataset (35.1%, n = 213), followed by MUS (29.5%, n = 179) and PEN (18.8%, n = 114). Each remaining institution represented less than 10% of participants.
+
+Participant group composition also differed across institutions. HUM consisted entirely of controls (n = 37), whereas EMO, MUS, and PEN contained more non-controls than controls.
+
+Regional brain volume distributions demonstrated variation in median volumes and measurement distributions across institutions, although substantial overlap was observed. Demographic characteristics, including age, sex, and eTIV, also varied across institutions.
+
+Overall, exploratory analysis identified institutional variability in participant characteristics and regional brain measurements, supporting further investigation of institutional effects.
+
+### Data Harmonization Assessment Results
+
+Nested linear regression models identified statistically significant institutional associations in 11 of the 14 brain regions after adjusting for age, sex, eTIV, and participant group and applying Benjamini-Hochberg correction. The right caudate, left putamen, and right pallidum did not demonstrate statistically significant institutional associations.
+
+The harmonization feasibility assessment produced a full-rank design matrix with 10 columns and a rank of 10, indicating no perfect multicollinearity among institution, age, sex, and participant group.
+
+However, participant group composition was uneven across institutions. Six institutions contained both controls and non-controls, while HUM contained exclusively controls. Several institutions also had relatively small sample sizes.
+
+Although institutional variability was identified, detailed scanner characteristics and acquisition protocols were unavailable. Therefore, the observed institutional differences could not be attributed exclusively to technical batch effects.
+
+ComBat harmonization was successfully performed on all 607 participants across seven institutions and 14 brain regions. The final ComBat design matrix contained 11 columns and had a rank of 11, confirming full rank after including eTIV as an additional covariate. No missing or non-finite values were identified in the harmonized measurements.
+
+Before harmonization, 11 of the 14 brain regions demonstrated statistically significant institutional associations after Benjamini-Hochberg correction. Following ComBat harmonization, none of the 14 regions demonstrated statistically significant residual institutional associations. Partial R-squared values also decreased across all 14 brain regions, indicating a substantial reduction in institution-related variability within the analyzed dataset.
+
+Before harmonization, institution explained approximately 1.58% to 14.39% of residual variability across the 14 brain regions. Following ComBat harmonization, these values decreased to approximately 0.06% to 0.78%. The largest absolute reduction was observed in the left accumbens area, where partial R-squared decreased from 0.1439 to 0.0078.
+
+These findings suggest that ComBat was effective in reducing institutional variability in this dataset. However, the absence of detailed scanner metadata limits the ability to determine whether the removed variability was exclusively technical in nature.
+
+### Statistical Analysis Results
+
+#### Univariate Analysis
+
+Univariate analysis identified statistically significant differences between controls and non-controls in six of the 14 brain regions after Benjamini-Hochberg correction (adjusted p-value below 0.05).
+
+These regions included the left and right hippocampus, left and right thalamus, right amygdala, and left caudate. The remaining eight regions did not reach statistical significance after multiple-testing correction.
+
+These findings indicate that differences in selected regional brain volumes were present between participant groups before adjusting for demographic, anatomical, and institutional characteristics.
+
+#### Multivariable Regression Analysis
+
+After adjusting for age, sex, and estimated total intracranial volume (eTIV), eight of the 14 brain regions demonstrated statistically significant differences between controls and non-controls.
+
+All six regions identified in the univariate analysis remained statistically significant. Additionally, the left amygdala and right pallidum reached statistical significance following covariate adjustment.
+
+These findings suggest that accounting for demographic and anatomical characteristics influenced the observed associations between participant group and regional brain volumes.
+
+#### Institution-Adjusted Multivariable Regression
+
+After additionally including institution as a categorical covariate, 11 of the 14 brain regions demonstrated statistically significant group differences.
+
+The left and right putamen and left pallidum reached statistical significance in addition to the eight regions identified in the previous multivariable regression analysis.
+
+The right caudate and bilateral accumbens areas remained statistically non-significant.
+
+These findings highlight the influence of institutional variability on the statistical associations between participant group and regional brain volumes.
+
+#### Multivariable Regression Following ComBat Harmonization
+
+Following ComBat harmonization, multivariable regression was performed on the harmonized regional brain volumes while adjusting for age, sex, and eTIV.
+
+Statistically significant group differences were identified in 11 of the 14 brain regions after Benjamini-Hochberg correction. These were the same 11 regions identified in the institution-adjusted regression analysis.
+
+Controls demonstrated larger estimated volumes in the bilateral hippocampus, bilateral thalamus, bilateral pallidum, bilateral putamen, and left caudate. In contrast, non-controls demonstrated larger estimated volumes in the bilateral amygdala.
+
+The right caudate and bilateral accumbens areas remained statistically non-significant.
+
+These findings suggest that ComBat harmonization reduced institution-related variability while retaining the modeled associations between participant group and regional brain volumes.
+
+#### Comparison of Statistical Models
+
+The results of the four statistical analyses were compared in @tbl-model-comparison.
+
+Six brain regions remained statistically significant across all four analyses: the bilateral hippocampus, bilateral thalamus, right amygdala, and left caudate.
+
+The left amygdala and right pallidum were statistically significant across all three adjusted regression analyses but not in the univariate analysis. The bilateral putamen and left pallidum reached statistical significance only in the institution-adjusted and ComBat-harmonized regression analyses.
+
+The right caudate and bilateral accumbens areas did not reach statistical significance in any of the four analyses.
+
+Overall, the institution-adjusted and ComBat-harmonized regression analyses identified the same pattern of statistically significant group differences. This agreement suggests consistency between conventional institutional adjustment and ComBat harmonization within the analyzed dataset. However, agreement between these analyses does not independently establish that all meaningful biological variability was preserved.
+
+### Biological Covariate Preservation Results
+
+The associations between regional brain volumes and age, sex, and estimated total intracranial volume (eTIV) were compared before and after ComBat harmonization, as presented in @tbl-covariate-preservation.
+
+All 42 regression coefficient comparisons retained their original direction following harmonization. Age was negatively associated with regional brain volumes across all 14 regions, while eTIV was positively associated with regional brain volumes across all 14 regions. Sex-related associations varied across brain regions but retained their original direction following harmonization.
+
+As illustrated in @fig-covariate-preservation, regression coefficients before and after harmonization closely followed the diagonal reference line. Pearson correlation coefficients were 0.99975 for age, 0.99953 for sex, and 0.99992 for eTIV, indicating strong linear relationships between the original institution-adjusted and harmonized regression estimates.
+
+The quantitative findings are summarized in @tbl-covariate-preservation-summary. Mean absolute coefficient changes were approximately 0.1911 for age, 1.7841 for sex, and 0.000010 for eTIV. Maximum absolute coefficient changes were approximately 0.9952, 6.1078, and 0.000031, respectively.
+
+Together, these findings suggest that ComBat substantially reduced institutional variability while maintaining broadly consistent modeled biological associations. However, because these biological covariates were explicitly included in the ComBat model, the findings represent a descriptive assessment rather than independent confirmation of biological preservation.
 
 ## Conclusion
 
-This the conclusion. The @sec-results can be invoked here.
+This study investigated institutional variability and data harmonization in multisite neuroimaging data using FreeSurfer-derived subcortical brain volumes. Following data quality assessment and cleaning, 607 participants across seven institutions were included in the analysis.
+
+Exploratory analysis identified variability in regional brain volumes, demographic characteristics, and participant group composition across institutions. Before harmonization, statistically significant institutional associations were identified in 11 of the 14 brain regions after accounting for age, sex, participant group, and estimated total intracranial volume (eTIV).
+
+ComBat harmonization substantially reduced institution-related variability across all 14 brain regions. Following harmonization, no statistically significant residual institutional associations were identified, and partial R-squared values decreased across all regions.
+
+Statistical comparisons between controls and non-controls identified significant group differences in six brain regions before adjustment, eight after adjusting for demographic and anatomical covariates, 11 after additionally accounting for institution, and 11 following ComBat harmonization. The same 11 brain regions were statistically significant in both the institution-adjusted and harmonized regression analyses.
+
+Additional assessment of biological covariate preservation demonstrated that all 42 regression coefficients for age, sex, and eTIV retained their original direction following harmonization. Pearson correlation coefficients exceeded 0.999 across all three covariates, with generally small changes in coefficient magnitude. These findings support the consistency of modeled biological associations following harmonization.
+
+Overall, these findings demonstrate the potential of ComBat to improve the comparability of multisite neuroimaging measurements while retaining modeled biological associations. However, unequal participant group distributions, differences in institutional sample sizes, and unavailable scanner and acquisition metadata remain important limitations. Additionally, harmonization effectiveness was evaluated using the same dataset on which ComBat was fitted.
+
+Because age, sex, participant group, and eTIV were explicitly included as covariates during ComBat harmonization, the observed consistency of biological associations should be interpreted as exploratory rather than independent confirmation of biological preservation. Conventional regression standard errors and p-values also do not explicitly account for uncertainty introduced during the harmonization process.
+
+Future work should incorporate detailed scanner and acquisition metadata, conduct sensitivity analyses to assess the influence of participant group imbalance, and evaluate harmonization effectiveness and biological covariate preservation in independent datasets.
+
+## References
+
+Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to multiple testing. *Journal of the Royal Statistical Society: Series B (Methodological), 57*(1), 289-300. https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
+
+Fischl, B. (2012). FreeSurfer. *NeuroImage, 62*(2), 774-781. https://doi.org/10.1016/j.neuroimage.2012.01.021
+
+Fortin, J. P., Cullen, N., Sheline, Y. I., Taylor, W. D., Aselcioglu, I., Cook, P. A., Adams, P., Cooper, C., Fava, M., McGrath, P. J., McInnis, M., Phillips, M. L., Trivedi, M. H., Weissman, M. M., & Shinohara, R. T. (2018). Harmonization of cortical thickness measurements across scanners and sites. *NeuroImage, 167*, 104-120. https://doi.org/10.1016/j.neuroimage.2017.11.024
+
+Johnson, W. E., Li, C., & Rabinovic, A. (2007). Adjusting batch effects in microarray expression data using empirical Bayes methods. *Biostatistics, 8*(1), 118-127. https://doi.org/10.1093/biostatistics/kxj037
+
+Leek, J. T., Johnson, W. E., Parker, H. S., Jaffe, A. E., & Storey, J. D. (2012). The sva package for removing batch effects and other unwanted variation in high-throughput experiments. *Bioinformatics, 28*(6), 882-883. https://doi.org/10.1093/bioinformatics/bts034
+
+## Acknowledgments
+
+I would like to thank Dr. Nishant Sinha and the Penn NeuroBridge Lab for providing the neuroimaging dataset and guidance throughout this project.
