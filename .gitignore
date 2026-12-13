@@ -13,14 +13,3 @@ aav_outputs/*_tmp*
 aav_outputs/cohort_validation_comparison.csv
 aav_outputs/cohort_review_prioritized.csv
 .DS_Store
-
-# Per-trial LLM output JSONs and scratch files
-aav_outputs/llm_development_v1/*.json
-aav_outputs/llm_development_v2/*.json
-aav_outputs/llm_holdout_v2/*.json
-.DS_Store
-**/.DS_Store
-.Rhistory
-.RData
-.Rproj.user/
-.quarto/
