@@ -8,9 +8,9 @@ Data were obtained from a de-identified registry developed for a quality improve
 
 ├──   README.md                    # Project overview and documentation
 
-├──    final_project_juan.qmd   # Quarto file containing data processing, analysis, and visualization code
+├──    final_project_juan dec 2026.qmd   # Quarto file containing data processing, analysis, and visualization code
 
-├──    final_project_juan.html   # html file rendered from qmd file
+├──    final_project_juan dec 2026.html   # html file rendered from qmd file
 
 └── figures/                     # Maps and visualizations generated from the analysis
 
