@@ -16,7 +16,7 @@ This repository contains the code and report for a BMIN5030 final project examin
 
 ## Repository Structure
 
-- `final_report.qmd`: Main Quarto report documenting cohort scoping, validation, heterogeneity analyses, limitations, and conclusions.
+- `final_project_report.qmd`: Main Quarto report documenting cohort scoping, validation, heterogeneity analyses, limitations, and conclusions.
 - `cohort_screening_v3.R`: Automated candidate screening rules and review/holdout queue generation.
 - `finalize_aav_cohort.R`: Combines automated, manual, and recall-audit decisions into the 508-trial cohort and creates the independent holdout set.
 - `antibody_regex_frozen.R`: Frozen rule-based clause segmenter and extractor for restriction status, serotypes, numeric thresholds, and assay methods.
