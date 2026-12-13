@@ -10,8 +10,8 @@ This repository contains the code and report for a BMIN5030 final project examin
 
 ## Where to Start (For Grading)
 
-- **Main Report:** `final_report.qmd` (and its rendered HTML output) contains the full narrative, code, tables, figures, sensitivity analysis, and conclusions.
-- **Final Analysis Dataset:** `final_aav_analysis.csv` (508 interventional AAV trials with extraction fields and trial metadata) powers the report directly.
+- **Main Report:** `final_project_report.qmd` (and its rendered HTML output) contains the full narrative, code, tables, figures, sensitivity analysis, and conclusions.
+- **Final Analysis Dataset:** `final_aav_analysis.csv` (508 interventional AAV trials with extraction fields and trial metadata) powers the report directly. This is in the data folder.
 - **AACT Data Dictionary:** `aact_data_dictionary_2026-11-05.csv` documents the AACT schema/field definitions referenced across the project.
 
 ## Repository Structure
