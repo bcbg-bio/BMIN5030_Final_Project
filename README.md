@@ -1,19 +1,23 @@
-# BMIN5030 Final Project
+Data Science for Biomedical Informatics (BMIN503/EPID600)
+============
 
-This repository contains templates for the final written report and GitHub repository. Follow the instructions below to clone this repository, and then turn in your final project's code via a pull request to this repository.
-
-1. To start, **fork** this BMIN503_Final_Project repository.
-1. **Clone** the forked repository to your computer.
-1. Modify the files provided, add your own, and **commit** changes to complete your final project.
-1. **Push**/sync the changes up to your GitHub account.
-1. Create a **pull request** on this, the original BMIN503_Final_Project, repository to turn in your final project.
+Alyssa Altstaedter
+BMIN 5030
+November 2026
+Final Project
 
 
-Follow the instructions [here][forking] if you are unsure what the above steps mean.
+### Project Description
+Heat exposure is a serious public health issue. Heat exposure is also quite common
+in the United States, especially in large cities such as New York City (NYC), where
+extreme heat can exacerbate the heat island effect. Heat exposure is not only dangerous
+for putting people at risk for experiencing heat-related illnesses (e.g., heat stroke),
+but can also exacerbate people's pre-existing chronic conditions. Using a health equity lens,
+this project seeks to explore the potential relationship between heat vulnerability and chronic condition prevalence 
+in NYC. The data come from the NYC Department of Health and Mental Hygiene (NYC DOHMH) website and are publicly available for download. In addition to 
+exploring relationships between heat vulnerability and chronic condition prevalence, this 
+project also seeks to identify potential community-level disparities that warrant further consideration.
 
-DUE DATE FOR FINAL VERSION: 12/18/25 11:59PM EST. This is a hard deadline. Turn in whatever you have by this date.
+In this repository, the .qmd file that shows all of the code and analyses can be found.
 
-
-<!-- Links -->
-[forking]: https://guides.github.com/activities/forking/
 
