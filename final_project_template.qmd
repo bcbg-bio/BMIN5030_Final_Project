@@ -1,7 +1,7 @@
 ---
-title: "Your Title"
+title: "Analysis of pre-term OPE exposure and Cognitive Scores in Children"
 subtitle: "BMIN5030 Final Project"
-author: "FirstName LastName"
+author: "Elizabeth Sharp"
 format: html
 editor: visual
 number-sections: true
@@ -10,26 +10,682 @@ embed-resources: true
 
 ------------------------------------------------------------------------
 
-Use this template to complete your project throughout the course. Your Final Project presentation will be based on the contents of this document. Replace the title/name above and text below with your own, but keep the headers. Feel free to change the theme and other display settings, although this is not required.
-
 ## Overview {#sec-overview}
 
-Give a brief a description of your project and its goal(s), what data you are using to complete it, and what two faculty/staff in different fields you have spoken to about your project with a brief summary of what you learned from each person. Include a link to your final project GitHub repository.
+[ Include a link to your final project GitHub repository](https://github.com/lizsharp6/BMIN5030_Final)
+
+This project investigates the association between prenatal organophosphate ester (OPE) exposure and cognitive and psychomotor development in children during the first three years of life. Using HOME Study data, I examined four maternal urinary OPE metabolites measured at 16 and 26 weeks of pregnancy in relation to children's Mental Development Index (MDI) and Psychomotor Development Index (PDI) scores at 12, 24, and 36 months. Discussions with Dr. Aimin Chen and Dr. Jagadeesh Puvvula highlighted the research gap in understanding prenatal OPE exposure and early childhood cognition, as well as the importance of carefully characterizing exposure distributions and exploring their potential environmental and social implications.
 
 ## Introduction {#sec-introduction}
 
-Describe the problem addressed, its significance, and some background to motivate the problem. This should extend what is in the @sec-overview.
+OPEs are chemicals commonly used as flame retardants and plasticizers (1). They are found in several consumer products, such as furniture, building materials, and other household items (1). As the use of OPEs has increased to replace certain older flame retardants, concerns have emerged regarding their potential effects on human health. OPEs have been linked to adverse endocrine and neuro-developmental outcomes (1). This is particularly important for at risk communities such as pregnant people during sensitive periods of early fetal/child development. Pregnant individuals may be exposed to OPEs through several routes of exposure, and studies have detected OPE metabolites in human urine, demonstrating their widespread exposure (2,3,4). Previous epidemiological research has investigated associations between prenatal OPE exposure and children's neurodevelopment, with some studies reporting associations between specific OPE metabolites and cognitive or motor outcomes, however, findings have been inconsistent (2,3,4). These findings also mainly focus on children cognitive score asessment over the age of 5 (2,3,4). Because early childhood is a critical period for brain development, understanding whether prenatal exposure to these chemicals is associated with cognitive and psychomotor development is important for identifying potentially modifiable environmental influences on child health.
 
-Explain why your problem is interdisciplinary, what fields can contribute to its understanding, and incorporate background related to what you learned from meeting with faculty/staff.
+My aim is to explore whether prenatal exposure to OPEs are associated with a change in cognitive score for children ages 1-3.
+
+This research question is interdisciplinary because understanding the relationship between prenatal chemical exposure and childhood neurodevelopment requires perspectives from environmental epidemiology, exposure science, developmental psychology, biostatistics, and public health. Environmental epidemiology provides methods for investigating relationships between chemical exposures and health outcomes in human populations, while exposure science and analytical chemistry contribute to the measurement and interpretation of urinary OPE metabolites. Developmental psychology and pediatric research provide expertise in assessing cognitive and psychomotor development using standardized tools such as the Bayley Scales of Infant and Toddler Development. Biostatistics contributes methods for evaluating exposure-outcome associations while accounting for potential confounding factors. These interdisciplinary perspectives help connect prenatal environmental exposures with children's developmental outcomes and the broader public health implications of reducing potentially harmful chemical exposures.
+
+Discussions with faculty and staff, such as Drs Aimin Chen and Jagadeesh Puvvula, further informed this project by providing perspectives on environmental epidemiology and new exposure modeling. Dr. Chen initiated the HOME Study, and provided background on the population and guided the project design (5). I learned how to carry out linear-mixed effects modeling from his lab during this project and was able to apply the data cleaning and figure creation from this class to assist his team.
 
 ## Methods {#sec-methods}
 
-Describe the data used and general methodological approach used to address the problem described in the @sec-introduction. Subsequently, incorporate full R code necessary to retrieve and clean data, and perform analysis. Be sure to include a description of code so that others (including your future self) can understand what you are doing and why.
+For my first step, I want to check the column names of this large dataset.
+
+Dr. Chen informed me at the start of this project for the purpose of my study question, I should be investigating the prenatal exposure and cognitive scores for 315 children. I additionally want to know how many NAs there are for characteristics I want to explore for my table 1.
+
+```{r}
+# Structural checks 
+library(tidyverse)
+library(dplyr)
+library(haven)
+library(fitdistrplus)
+
+getwd()
+
+analysis_final <- readRDS("/Users/lizsharp/Documents/Aimin Rotation/Datasets/analysis_final.rds")
+
+colnames(analysis_final)
+
+nrow(analysis_final)
+
+n_distinct(analysis_final$participant_id)
+
+# Missingness checks 
+
+#Count missing values in every column
+analysis_final %>%
+  summarise(across(everything(), ~ sum(is.na(.)))) %>%
+  pivot_longer(everything(), names_to = "Variable", values_to = "Missing_Count")
+
+#Check min, median, mean, max, and NAs for continuous variables
+analysis_final %>%
+  dplyr::select(ct_16w, momagedeliv, wasi_fsiq_n, score_total) %>%
+  summary()
+
+#Check text categories before recoding 
+table(analysis_final$mom_edu, useNA = "ifany")
+table(analysis_final$mom_race, useNA = "ifany")
+table(analysis_final$hh_income, useNA = "ifany")
+table(analysis_final$GENDER, useNA = "ifany")
+table(analysis_final$mari_st, useNA = "ifany")
+table(analysis_final$mom_insur, useNA = "ifany")
+table(analysis_final$paritycat, useNA = "ifany")
+```
+
+Next, I want to relabel and factor characteristics to prepare for modeling later on.
+
+```{r}
+# Clean Analytical Cohort (analysis_final)
+analysis_final_clean <- analysis_final %>%
+  mutate(
+    #Maternal education (fixed to catch Bachelor's encoding & capital letters)
+    maternal_education = case_when(
+      mom_edu %in% c(
+        "8th grade or less",
+        "Some high School (Grades 9, 10, 11, 12)",
+        "High school diploma (completed grade 12)",
+        "GED"
+      ) ~ "High school or less",
+      mom_edu %in% c(
+        "Some college or 2 year degree",
+        "Technical or trade school"
+      ) | str_detect(mom_edu, "Bachelor") ~ "Any college",
+      mom_edu == "Graduate or professional school" ~ "Graduate or professional",
+      TRUE ~ NA_character_
+    ),
+    maternal_education = factor(
+      maternal_education,
+      levels = c("High school or less", "Any college", "Graduate or professional")
+    ),
+    
+    #Maternal race
+    maternal_race = case_when(
+      mom_race == "White, non-Hispanic" ~ "White",
+      mom_race %in% c(
+        "Black, non-Hispanic",
+        "Hispanic",
+        "Asian/Pacific",
+        "American Indian"
+      ) ~ "Other",
+      TRUE ~ NA_character_
+    ),
+    maternal_race = factor(maternal_race, levels = c("White", "Other")),
+    
+    #Household income
+    household_income = case_when(
+      str_detect(hh_income, "Under|20,000|30,000|40,000") ~ "Below $50,000",
+      str_detect(hh_income, "50,000|60,000|70,000|80,000|90,000") ~ "$50,000-$99,999",
+      str_detect(hh_income, "100,000|150,000|Over") ~ "$100,000 or more",
+      TRUE ~ NA_character_
+    ),
+    household_income = factor(
+      household_income,
+      levels = c("Below $50,000", "$50,000-$99,999", "$100,000 or more")
+    ),
+    
+    #Child sex, marital status, insurance, and parity
+    child_sex = factor(GENDER),
+    marital_status = na_if(as.character(mari_st), ""),
+    insurance_status = na_if(as.character(mom_insur), ""),
+    parity = factor(na_if(as.character(paritycat), ""), levels = c("0", "1", ">1")),
+    
+ #16-week maternal serum cotinine & smoking exposure categories
+  cotinine_16w = as.numeric(ct_16w),
+  smoking_status = case_when(is.na(cotinine_16w) ~ NA_character_, cotinine_16w < 0.015 ~ "Unexposed", cotinine_16w >= 0.015 & cotinine_16w <= 3 ~ "Secondhand smoke", cotinine_16w > 3 ~ "Active smoking"),
+    smoking_status = factor(
+      smoking_status,
+      levels = c("Unexposed", "Secondhand smoke", "Active smoking")
+    )
+  ) %>%
+dplyr::select(participant_id, maternal_race, maternal_education, household_income, child_sex, marital_status, insurance_status, parity, cotinine_16w, smoking_status, score_total, wasi_fsiq_n, momagedeliv)
+
+#Re-run check to confirm zero accidental NAs
+table(Raw = analysis_final$mom_edu, Cleaned = analysis_final_clean$maternal_education, useNA = "ifany")
+```
 
 ## Results {#sec-results}
 
-Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
+To get an understanding of the makeup of my cohort, I made a table 1 for variables I want to adjust for in my final model. After meeting with Dr. Chen's team, they recommended I adjust for established confounders of OPEs and cognitive scores. After conducting literature review, we agreed upon adjusting for 6 established confounders.
+
+I ended up adjusting for: maternal age, parity, smoking status, maternal IQ, maternal education, and HOME score. HOME score is a tool using in logitudinal environmental data to measure how supportive and cleanly a child's home life is.
+
+```{r}
+# Build Table 1 Summary (for characteristics I'm going to adjust for only)
+
+#Continuous variables: Median (IQR)
+continuous_summary <- analysis_final_clean %>%
+  dplyr::select(momagedeliv, wasi_fsiq_n, score_total) %>%
+  pivot_longer(cols = everything(), names_to = "Characteristic", values_to = "value") %>%
+  group_by(Characteristic) %>%
+  summarise(med = round(median(value, na.rm = TRUE), 2), q25 = round(quantile(value, 0.25, na.rm = TRUE), 2), q75 = round(quantile(value, 0.75, na.rm = TRUE), 2),  missing_n = sum(is.na(value)),
+    `Analytical Cohort (N=315)` = paste0(med, " (", q25, ", ", q75, ") [Missing: ", missing_n, "]"),
+    .groups = "drop"
+  ) %>%
+  mutate(Level = "Median (IQR)", Characteristic = case_when( Characteristic == "momagedeliv" ~ "Maternal age at delivery (years)",Characteristic == "wasi_fsiq_n" ~ "Maternal IQ", Characteristic == "score_total" ~ "Total HOME score")
+  ) %>%
+  dplyr::select(Characteristic, Level, `Analytical Cohort (N=315)`)
+
+
+#Categorical variables: n (%)
+categorical_summary <- analysis_final_clean %>%
+  dplyr::select(parity, smoking_status, maternal_education) %>%
+  mutate(across(everything(), as.character)) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Characteristic",
+    values_to = "Level"
+  ) %>%
+  mutate(Level = replace_na(Level, "Missing")) %>%
+  group_by(Characteristic, Level) %>%
+  summarise(n = n(), .groups = "drop_last") %>%
+  mutate(pct = round((n / sum(n)) * 100, 1), `Analytical Cohort (N=315)` = paste0(n, " (", pct, "%)")
+  ) %>%
+  ungroup() %>%
+  mutate(Characteristic = case_when(Characteristic == "parity" ~ "Parity", Characteristic == "smoking_status" ~ "Maternal smoking status", Characteristic == "maternal_education" ~ "Maternal education")
+  ) %>%
+  dplyr::select(Characteristic, Level, `Analytical Cohort (N=315)`)
+
+
+#Combine categorical and continuous rows into final Table 1 tibble
+table1_tibble <- bind_rows(categorical_summary, continuous_summary)
+
+# View final tibble
+table1_tibble
+```
+
+Explanation of Table 1: This is the make-up for my cohort of 315 child-mother pairs within the dataset. The majority of this dataset is made up of Non-Hispanic White participants. The majority of mothers within this cohort attended some level of college, but were exposed to second hand smoke.
+
+Within this dataset, exposure values that were "below the limit of detection" were not calculated. Therefore, I am single imputing this values so that these individuals can be included in the data and there is less 'missingness' in my models.
+
+```{r}
+# Correct OPEs and impute values below the Limit of Detection
+library(haven)
+exposure <- read_sas("/Users/lizsharp/Documents/Aimin Rotation/Datasets/ur_fr_prenatal.sas7bdat")
+
+exposure
+
+final_participants <- analysis_final_clean %>%
+  distinct(participant_id)
+
+table1_data <- exposure %>%
+  rename(participant_id = Participant_ID) %>%
+  semi_join(final_participants, by = "participant_id") %>%
+  filter(Visit %in% c("16W", "26W"),
+    Analyte_Code %in% c("BCEtP", "BDCPP", "DBuP", "DPhP"),
+    is.na(Flg_NR) | Flg_NR == 0)
+
+#check merge
+n_distinct(table1_data$participant_id)
+table(table1_data$Visit, table1_data$Analyte_Code)
+table(table1_data$Visit, table1_data$Analyte_Code, table1_data$Flg_LOD)
+
+
+# Impute non-detects
+
+set.seed(123)
+table1_data <- table1_data %>%
+  mutate(Result_analysis = Result)
+
+ope_list <- c("BCEtP", "BDCPP", "DBuP", "DPhP")
+visit_list <- c("16W", "26W")
+
+# Run a loop to find non-detects
+
+for (ope in ope_list) {
+  for (visit in visit_list) {
+    
+    #subset current analyte and visit
+    group_data <- table1_data %>%
+      filter(
+        Analyte_Code == ope,
+        Visit == visit,
+        !is.na(Flg_LOD),
+        !is.na(Analyte_LOD),
+        Analyte_LOD > 0 )
+    
+    #find row numbers needing imputation (Flg_LOD == 1)
+    rows_to_impute <- which(
+      table1_data$Analyte_Code == ope &
+        table1_data$Visit == visit &
+        !is.na(table1_data$Flg_LOD) &
+        table1_data$Flg_LOD == 1 &
+        !is.na(table1_data$Analyte_LOD) &
+        table1_data$Analyte_LOD > 0)
+    
+    detected_values <- group_data %>%
+      filter(Flg_LOD == 0, !is.na(Result), Result > 0) %>%
+      pull(Result)
+    
+    if (length(detected_values) >= 2 && length(rows_to_impute) > 0) {
+      
+      #Set left/right censoring bounds
+      censored_data <- group_data %>%
+        transmute(
+          left = ifelse(Flg_LOD == 1, NA, Result),
+          right = ifelse(Flg_LOD == 1, Analyte_LOD, Result)
+        ) %>%
+        filter(!is.na(right), right > 0) %>%
+        as.data.frame()
+      
+#Fit lognormal distribution and draw random values below LOD
+   fit <- fitdistcens(censored_data, "lnorm")
+   meanlog_fit <- fit$estimate["meanlog"]
+  sdlog_fit <- fit$estimate["sdlog"]
+      
+  prob_below_lod <- plnorm(table1_data$Analyte_LOD[rows_to_impute], meanlog = meanlog_fit,sdlog = sdlog_fit)
+      
+  random_probs <- runif(length(rows_to_impute), min = 0, max = prob_below_lod)
+  imputed_vals <- qlnorm(random_probs, meanlog = meanlog_fit, sdlog = sdlog_fit)
+      
+#Enforce minimum imputed value of 0.001 ug/L (to prevent issues later on when I log-transform)
+  table1_data$Result_analysis[rows_to_impute] <- pmax(imputed_vals, 0.001) }}}
+
+#Verify imputation worked and minimum >= 0.001
+table1_data %>%
+  filter(Flg_LOD == 1) %>%
+  summarise(Total_below_LOD = n(), Imputed = sum(!is.na(Result_analysis)), Still_missing = sum(is.na(Result_analysis)), Minimum_imputed = min(Result_analysis, na.rm = TRUE))
+
+```
+
+To adjust for variations in urine dilution across participants, I applied specific gravity (SG) correction to the urinary OPE concentrations below
+
+```{r}
+# Specific Gravity Correction
+
+median_SG <- median(table1_data$SpecificGravity, na.rm = TRUE)
+
+table1_data <- table1_data %>%
+  mutate(SG_ratio = (median_SG - 1) / (SpecificGravity - 1), Result_SG = Result_analysis * SG_ratio)
+
+# Build exposure table
+
+ope_table1_tibble <- table1_data %>%
+  mutate(Analyte_Code = factor(Analyte_Code, levels = c("BCEtP", "BDCPP", "DBuP", "DPhP")),
+    Visit = factor(Visit, levels = c("16W", "26W"))) %>%
+  group_by(Analyte_Code, Visit) %>%
+  summarise(
+    N = sum(!is.na(Result_SG)),
+    Pct_Above_LOD = round(mean(Flg_LOD == 0, na.rm = TRUE) * 100, 1),
+    Q25 = round(quantile(Result_SG, 0.25, na.rm = TRUE), 2),
+    Q50 = round(quantile(Result_SG, 0.50, na.rm = TRUE), 2),
+    Q75 = round(quantile(Result_SG, 0.75, na.rm = TRUE), 2),
+    Q95 = round(quantile(Result_SG, 0.95, na.rm = TRUE), 2),
+    GM = round(exp(mean(log(Result_SG), na.rm = TRUE)), 2),
+    GSD = round(exp(sd(log(Result_SG), na.rm = TRUE)), 2),
+    .groups = "drop"
+  ) %>%
+  arrange(Analyte_Code, Visit)
+
+ope_table1_tibble
+```
+
+Description of OPE Table: This is the exposure table for my four OPEs of interest. The detection frequency is shown with the %\>LOD column, and BPhp is the highest (roughly 99 percent) while DBuP is the lowest at around 75%. Data is shown to be right skewed, which validates that I should log transform my data.
+
+Now since I have imputed the missing values and corrected for specific gravity, I now want to see what the overall log transformed OPE concentration distributions are by OPE analyte and visit:
+
+```{r}
+# Create ope_distribution with the matching column names
+ope_distribution <- table1_data %>%
+filter(!is.na(Result_SG), Result_SG > 0) %>%
+mutate(Analyte_Code = factor(Analyte_Code, levels = c("BCEtP", "BDCPP", "DBuP", "DPhP")),
+    Visit = factor(Visit, levels = c("16W", "26W")))
+
+# Plot combined side-by-side boxplot across all 4 analytes and 2 visits
+ggplot(ope_distribution, aes(x = Analyte_Code, y = Result_SG, fill = Visit)) +
+  geom_boxplot(position = position_dodge(width = 0.8)) +
+  scale_y_log10(expand = expansion(mult = c(0.05, 0.10))) +
+  labs(title = "Overall OPE Concentrations by Analyte and Visit", x = "OPE Analyte", y = "SG-Corrected OPE Concentration (ug/L; log10 scale)", fill = "Visit") + theme_bw()
+```
+
+Description of OPE overall distributions boxplots: The y-axis is on a log10 scale, which as I mentioned before is helpful because the exposure concentrations span more than one order of magnitude and are strongly right skewed. DPhP has the highest central concentration of the four analytes. DBuP is the lowest concentration of the 3 other metabolites. This figure is helpful because it is a validating check that exposure should be log-transformed.
+
+I want to check if there is any corelation between chemicals, this will help me determine how to structure my linear mixed model. I used Spearman correlation given it is able to handle right-skewed distributions.
+
+```{r}
+# Correlation Heat Map of the Four OPE Metabolites (16W vs. 26W)
+
+#Pivot SG-corrected concentrations wide by metabolite for each participant and visit
+heatmap_wide <- ope_distribution %>%
+  dplyr::select(participant_id, Visit, Analyte_Code, Result_SG) %>%
+  pivot_wider(names_from = Analyte_Code, values_from = Result_SG)
+
+#calculate Spearman correlations separately for 16W and 26W
+ope_list <- c("BCEtP", "DBuP", "DPhP", "BDCPP")
+
+cor_16w <- heatmap_wide %>%
+  filter(Visit == "16W") %>%
+  dplyr::select(all_of(ope_list)) %>%
+  cor(method = "spearman", use = "pairwise.complete.obs") %>%
+  as.data.frame() %>%
+  rownames_to_column(var = "Chemical1") %>%
+  pivot_longer(cols = -Chemical1, names_to = "Chemical2", values_to = "Correlation") %>%
+  mutate(Visit = "16W")
+
+cor_26w <- heatmap_wide %>%
+  filter(Visit == "26W") %>%
+  dplyr::select(all_of(ope_list)) %>%
+  cor(method = "spearman", use = "pairwise.complete.obs") %>%
+  as.data.frame() %>%
+  rownames_to_column(var = "Chemical1") %>%
+  pivot_longer(cols = -Chemical1, names_to = "Chemical2", values_to = "Correlation") %>%
+  mutate(Visit = "26W")
+
+#combine visits and set factor order using original chemical names
+correlation_data <- bind_rows(cor_16w, cor_26w) %>%
+  mutate(Chemical1 = factor(Chemical1, levels = ope_list), Chemical2 = factor(Chemical2, levels = rev(ope_list)), Visit = factor(Visit, levels = c("16W", "26W")))
+
+# Plot faceted Spearman correlation heatmap
+ggplot(correlation_data, aes(x = Chemical1, y = Chemical2, fill = Correlation)) +
+  geom_tile(color = "white", linewidth = 1) +
+  geom_text(aes(label = round(Correlation, 2)), size = 3.5) +
+  scale_fill_gradient2(low = "blue", mid = "white", high = "red", midpoint = 0, limits = c(-1, 1), name = "Spearman\nCorrelation") +
+  facet_wrap(~Visit) +
+  labs(title = "Correlation of SG-Corrected Urinary OPE Metabolites", subtitle = "HOME Study: 16 and 26 Weeks of Pregnancy (N = 315)", x = NULL, y = NULL) +
+  theme_minimal() +
+  theme( plot.title = element_text(face = "bold", size = 10), strip.text = element_text(face = "bold", size = 8), axis.text.x = element_text(angle = 45, hjust = 1), panel.grid = element_blank())
+```
+
+Description of chemical correlation heatmap: Spearman rank correlations among the four urinary OPE metabolites were generally weak at 16 weeks of gestation but strengthened at 26 weeks. This helped me validate that I should run one model per OPE to avoid any multicollinearity. However, with more advanced mixture modeling methods, an interesting next step would be to consider all the OPEs together.
+
+I am also curious if there are any grouping by characteristics of interest, so I made a heatmap:
+
+```{r}
+# Make a heatmap for each child's exposure
+library(pheatmap)
+
+#reshape data into a wide matrix 
+ope_wide <- table1_data %>%
+  filter(!is.na(Result_SG), Result_SG > 0) %>%
+  mutate(Analyte_Visit = paste0(Analyte_Code, "_", Visit), log_conc = log10(Result_SG)
+  ) %>%
+  dplyr::select(Analyte_Visit, participant_id, log_conc) %>%
+  pivot_wider(names_from = participant_id, values_from = log_conc) %>%
+  column_to_rownames("Analyte_Visit")
+
+mat <- as.matrix(ope_wide)
+
+#create column annotation 
+col_anno <- analysis_final_clean %>%
+  mutate(participant_id = as.character(participant_id)) %>%
+  filter(participant_id %in% colnames(mat)) %>%
+  dplyr::select(participant_id, maternal_education, smoking_status) %>%
+  column_to_rownames("participant_id")
+
+# Ensure column order of matrix matches annotation rows
+mat <- mat[, rownames(col_anno)]
+
+# Create heatmap
+pheatmap(mat, scale = "row", breaks = seq(-2, 2, length.out = 101),  annotation_col = col_anno,
+annotation_names_col = TRUE, show_colnames = FALSE, fontsize = 9, fontsize_row = 10, cellheight = 25,
+border_color = NA, main = "SG-Corrected Urinary OPE Concentrations (log10, Row-Scaled)")
+
+```
+
+Description of characteristics heatmap: The heatmap shows co-exposure clustering across metabolites and pregnancy visits alongside substantial between-person variability for the OPE concentrations. Since maternal education and smoking status are evenly distributed across both "high" and "low" exposure participant clusters rather than segregated blocks, exposure variation is not strictly co linear with the demographic characteristics of interest.
+
+I also want to see the distribution of the outcome which are the cognitive Bayley scores. MDI refers to a mental composite developmental score, and PDI is a psychomotor composite developmental score.
+
+```{r}
+library(haven)
+
+# Load the longitudinal Bayley outcome dataset
+outcome <- read_sas("/Users/lizsharp/Documents/Aimin Rotation/Datasets/outcomes_bayley.sas7bdat")
+
+#create participant-level wide and average OPE exposures from table1_data
+ope_model_wide <- table1_data %>%
+  dplyr::select(participant_id, Visit, Analyte_Code, Result_SG) %>%
+  pivot_wider(names_from = c(Analyte_Code, Visit), values_from = Result_SG)
+
+ope_avg <- ope_model_wide %>%
+  rowwise() %>%
+  mutate(avg_log2_BCEtP = log2(mean(c(BCEtP_16W, BCEtP_26W), na.rm = TRUE)), avg_log2_BDCPP = log2(mean(c(BDCPP_16W, BDCPP_26W), na.rm = TRUE)), avg_log2_DBuP  = log2(mean(c(DBuP_16W, DBuP_26W), na.rm = TRUE)), avg_log2_DPhP  = log2(mean(c(DPhP_16W, DPhP_26W), na.rm = TRUE))
+  ) %>%
+  ungroup() %>%
+  mutate(across(starts_with("avg_log2_"), ~ ifelse(is.nan(.), NA, .)))
+
+final_model_data <- outcome %>%
+  inner_join(analysis_final_clean, by = "participant_id") %>%
+  left_join(ope_avg, by = "participant_id") %>%
+  mutate(visit = factor(visit, levels = c("M12", "M24", "M36")))
+
+#check of visit levels and sample size
+table(final_model_data$visit, useNA = "ifany")
+n_distinct(final_model_data$participant_id)
+colnames(outcome)
+
+#check outcome distributions across visits (M12, M24, M36)
+
+#summary statistics (Mean, SD, Median, IQR, Min/Max, Missing) by outcome and visit
+outcome_summary <- final_model_data %>%
+  dplyr::select(participant_id, visit, menmdi, motpdi) %>%
+  pivot_longer(cols = c(menmdi, motpdi), names_to = "Outcome", values_to = "Score"
+  ) %>%
+  group_by(Outcome, visit) %>%
+  summarise(N = sum(!is.na(Score)), Missing = sum(is.na(Score)), Mean = round(mean(Score, na.rm = TRUE), 1), SD = round(sd(Score, na.rm = TRUE), 1), Median = round(median(Score, na.rm = TRUE), 1), IQR = round(IQR(Score, na.rm = TRUE), 1), Min = round(min(Score, na.rm = TRUE), 1), Max = round(max(Score, na.rm = TRUE), 1), .groups = "drop")
+
+print(outcome_summary, n = Inf)
+
+#faceted histograms to inspect normality
+final_model_data %>%
+  dplyr::select(participant_id, visit, menmdi, motpdi) %>%
+  pivot_longer(cols = c(menmdi, motpdi), names_to = "Outcome", values_to = "Score"
+  ) %>%
+  filter(!is.na(Score)) %>%
+  ggplot(aes(x = Score, fill = Outcome)) +
+  geom_histogram(binwidth = 5, color = "white", show.legend = FALSE) +
+  facet_grid(Outcome ~ visit) +
+  labs(title = "Distribution of Bayley MDI and PDI Scores by Visit", x = "Bayley Score", y = "Count") +
+  theme_bw() +
+  theme(plot.title.position = "plot")
+```
+
+Description of Bayley Score (outcome) distributions: The distributions look normal, so I will not need to transform my outcome variable.
+
+To find the association between the OPE exposure cognitive scores at multiple timepoints, I was advised and taught by Dr. Chen's team to use linear mixed effects modeling.
+
+```{r}
+library(haven)
+library(lmerTest)
+library(emmeans)
+
+#install.packages("pbkrtest")
+# Run Crude and Adjusted Linear Mixed Models
+ope_vars <- c("avg_log2_BCEtP", "avg_log2_BDCPP", "avg_log2_DBuP", "avg_log2_DPhP")
+outcomes <- c("menmdi", "motpdi")
+
+crude_slopes_list <- list()
+adjusted_slopes_list <- list()
+adjusted_interactions_list <- list()
+
+for (y in outcomes) {
+  for (x in ope_vars) {
+    
+    # Fit crude LMM
+    crude_formula <- as.formula(paste(y, "~", x, "* visit + (1 | participant_id)"))
+    crude_fit <- lmer(crude_formula, data = final_model_data, REML = FALSE)
+    
+    #Find visit-specific slopes (M12, M24, M36)
+    crude_trends <- emtrends(crude_fit, ~ visit, var = x)
+    crude_df <- as_tibble(summary(crude_trends, infer = TRUE)) %>%
+      rename(Beta = 2) %>%
+      mutate( Outcome = y, Exposure = str_remove(x, "avg_log2_"), Model = "Crude", N_obs = nobs(crude_fit), N_participants = n_distinct(model.frame(crude_fit)$participant_id)
+      ) %>%
+      dplyr::select(Outcome, Exposure, Model, visit, Beta, SE, lower.CL, upper.CL, p.value, N_obs, N_participants)
+    
+    crude_slopes_list[[paste(y, x)]] <- crude_df
+    
+    # Fit Adjusted LMM (using Table 1 covariates)
+    adj_formula <- as.formula(paste(
+      y, "~", x, "* visit + score_total + wasi_fsiq_n + smoking_status + parity + maternal_education + momagedeliv + (1 | participant_id)"
+    ))
+    adj_fit <- lmer(adj_formula, data = final_model_data, REML = FALSE)
+    
+#Find adjusted visit-specific slopes
+    adj_trends <- emtrends(adj_fit, ~ visit, var = x)
+    adj_df <- as_tibble(summary(adj_trends, infer = TRUE)) %>%
+      rename(Beta = 2) %>%
+      mutate(Outcome = y, Exposure = str_remove(x, "avg_log2_"), Model = "Adjusted", N_obs = nobs(adj_fit), N_participants = n_distinct(model.frame(adj_fit)$participant_id)
+      ) %>%
+      dplyr::select(Outcome, Exposure, Model, visit, Beta, SE, lower.CL, upper.CL, p.value, N_obs, N_participants)
+    
+    adjusted_slopes_list[[paste(y, x)]] <- adj_df
+    
+#Find exposure-by-visit interaction contrasts (M24 vs M12, M36 vs M12)
+    adj_contrasts <- contrast(
+      adj_trends,
+      method = list("M24 vs M12" = c(-1, 1, 0), "M36 vs M12" = c(-1, 0, 1)),
+      adjust = "none"
+    )
+    int_df <- as_tibble(summary(adj_contrasts, infer = TRUE)) %>%
+      rename(Beta = estimate) %>%
+      mutate(Outcome = y, Exposure = str_remove(x, "avg_log2_"), Model = "Adjusted"
+      ) %>%
+      dplyr::select(Outcome, Exposure, Model, contrast, Beta, SE, lower.CL, upper.CL, p.value)
+    
+    adjusted_interactions_list[[paste(y, x)]] <- int_df
+  }
+}
+
+# Combine and view results tables
+crude_slopes_table <- bind_rows(crude_slopes_list) %>%
+  mutate(across(c(Beta, SE, lower.CL, upper.CL), ~ round(., 2)),
+         p.value = round(p.value, 3))
+
+adjusted_slopes_table <- bind_rows(adjusted_slopes_list) %>%
+  mutate(across(c(Beta, SE, lower.CL, upper.CL), ~ round(., 2)),
+         p.value = round(p.value, 3))
+
+adjusted_interactions_table <- bind_rows(adjusted_interactions_list) %>%
+  mutate(across(c(Beta, SE, lower.CL, upper.CL), ~ round(., 2)),
+         p.value = round(p.value, 3))
+print(crude_slopes_table, n = Inf)
+print(adjusted_slopes_table, n = Inf)
+print(adjusted_interactions_table, n = Inf)
+```
+
+Description of Mixed Linear effects model output: After adjusting for maternal and child covariates, visit-specific associations between average prenatal OPE concentrations and Bayley-II scores were largely null across M12, M24, and M36, as crude negative associations for BCEtP and DPhP with Mental Development Index scores attenuated and became non-significant. Although exposure-by-visit interaction contrasts indicated modest downward shifts in MDI slopes from M12 to later visits for BCEtP, DBuP, and DPhP, none of the individual visit slopes reached statistical significance. In contrast, higher average prenatal BDCPP was significantly associated with higher Psychomotor Development Index scores at M36 (β=1.63; 95% CI: 0.31, 2.95).
+
+To visually compare the beta estimates of my adjusted model, the final deliverables of my analysis are forest and trajectory plots
+
+```{r}
+# Forest Plot of Adjusted Visit-Specific OPE Associations
+
+# Prepare adjusted slopes data for plotting
+forest_data <- adjusted_slopes_table %>%
+  mutate(Outcome = case_when(Outcome == "menmdi" ~ "Mental Development Index (MDI)", Outcome == "motpdi" ~ "Psychomotor Development Index (PDI)"),
+    Significance = ifelse(p.value < 0.05, "Significant", "Not significant"),
+    Exposure = factor(Exposure, levels = rev(c("BCEtP", "BDCPP", "DBuP", "DPhP"))),
+    visit = factor(visit, levels = c("M12", "M24", "M36")))
+
+#Create faceted forest plot
+ggplot(forest_data, aes(x = Beta, y = Exposure, color = Significance, shape = visit)) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "gray50") +
+  geom_errorbar( aes(xmin = lower.CL, xmax = upper.CL), width = 0.15, position = position_dodge(width = 0.6)) +
+  geom_point(size = 3, position = position_dodge(width = 0.6) ) +
+  facet_wrap(~ Outcome, ncol = 2) +
+  scale_color_manual(values = c("Significant" = "red", "Not significant" = "black")) +
+  labs(title = "Adjusted Associations Between Average OPE Exposure and Bayley Scores", subtitle = "Visit-specific beta estimates and 95% confidence intervals", x = "Beta Estimate (95% CI)",
+y = "OPE Exposure", color = "Statistical Significance", shape = "Visit") +
+  theme_minimal() +
+  theme(plot.title.position = "plot", plot.title = element_text(face = "bold", size = 11), plot.subtitle = element_text(size = 9.5), axis.title = element_text(face = "bold"), strip.text = element_text(face = "bold", size = 10), legend.position = "bottom")
+```
+
+I additionally wanted to create a trajectory plot to highlight any changes that happened between visits
+
+```{r}
+
+# Time-Specific Exposure Models (16W VS. 26W) & Trajectory Plot
+
+#log2-transform 16W and 26W exposures and merge with outcomes
+
+ope_time_specific <- ope_model_wide %>%
+  mutate(log2_BCEtP_16W = log2(BCEtP_16W), log2_BDCPP_16W = log2(BDCPP_16W), log2_DBuP_16W  = log2(DBuP_16W), log2_DPhP_16W  = log2(DPhP_16W), log2_BCEtP_26W = log2(BCEtP_26W), log2_BDCPP_26W = log2(BDCPP_26W), log2_DBuP_26W  = log2(DBuP_26W), log2_DPhP_26W  = log2(DPhP_26W)
+  ) %>%
+  dplyr::select(participant_id, starts_with("log2_"))
+
+time_model_data <- outcome %>%
+  inner_join(analysis_final_clean, by = "participant_id") %>%
+  left_join(ope_time_specific, by = "participant_id") %>%
+  mutate(visit = factor(visit, levels = c("M12", "M24", "M36")))
+
+
+# Fit Adjusted LMMs for each OPE and Exposure Period (16W & 26W)
+
+ope_list <- c("BCEtP", "BDCPP", "DBuP", "DPhP")
+periods <- c("16W", "26W")
+outcomes <- c("menmdi", "motpdi")
+
+time_slopes_list <- list()
+
+for (y in outcomes) {
+  for (ope in ope_list) {
+    for (per in periods) {
+      
+      exposure_var <- paste0("log2_", ope, "_", per)
+      
+      adj_formula <- as.formula(paste(
+        y, "~", exposure_var, "* visit + score_total + wasi_fsiq_n + smoking_status + parity + maternal_education + momagedeliv + (1 | participant_id)"
+      ))
+      
+      adj_fit <- lmer(adj_formula, data = time_model_data, REML = FALSE)
+      adj_trends <- emtrends(adj_fit, ~ visit, var = exposure_var)
+      
+      slope_df <- as_tibble(summary(adj_trends, infer = TRUE)) %>%
+        rename(Beta = 2) %>%
+        mutate(Outcome = y, Exposure = ope, Exposure_Period = per
+        ) %>%
+        dplyr::select(Outcome, Exposure, Exposure_Period, visit, Beta, SE, lower.CL, upper.CL, p.value)
+      
+      time_slopes_list[[paste(y, ope, per)]] <- slope_df
+    }
+  }
+}
+
+time_specific_results <- bind_rows(time_slopes_list)
+
+
+#prepare data and create longitudinal trajectory plot
+
+trajectory_data <- time_specific_results %>%
+  mutate(Outcome = case_when(Outcome == "menmdi" ~ "MDI", Outcome == "motpdi" ~ "PDI"),
+    visit = factor(visit, levels = c("M12", "M24", "M36")),
+    Exposure = factor(Exposure, levels = c("BCEtP", "BDCPP", "DBuP", "DPhP")),
+    Exposure_Period = factor(Exposure_Period, levels = c("16W", "26W")),
+    Significance = ifelse(p.value < 0.05, "Significant", "Not significant"))
+
+ggplot(trajectory_data, aes(x = visit, y = Beta, group = Exposure_Period, linetype = Exposure_Period)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+  geom_errorbar( aes(ymin = lower.CL, ymax = upper.CL), width = 0.15, color = "gray50", position = position_dodge(width = 0.25)
+  ) +
+  geom_line( color = "gray40", linewidth = 0.8,
+    position = position_dodge(width = 0.25)
+  ) +
+  geom_point(aes(color = Significance), size = 2.8,
+    position = position_dodge(width = 0.25)
+  ) +
+  facet_grid(Outcome ~ Exposure) +
+  scale_color_manual( values = c("Significant" = "red","Not significant" = "black")
+  ) +
+  labs( title = "Changes in OPE Exposure Associations Across Child Development", subtitle = "Adjusted beta estimates (95% CI) from 16W and 26W exposure models", x = "Child Assessment Visit",y = "Beta Estimate (95% CI)",  color = "Statistical Significance", linetype = "Exposure Period"
+  ) +
+  theme_minimal() +
+  theme(plot.title.position = "plot", plot.title = element_text(face = "bold", size = 11), plot.subtitle = element_text(size = 9.5), strip.text = element_text(face = "bold", size = 9.5),
+    axis.title = element_text(face = "bold"),
+    legend.position = "bottom",
+    panel.spacing = unit(1, "lines"))
+```
 
 ## Conclusion
 
-This the conclusion. The @sec-results can be invoked here.
+In this longitudinal study using data from the HOME Study cohort, I investigated associations between prenatal OPE metabolite concentrations (BCEtP, BDCPP, DBuP, and DPhP) measured at 16 and 26 weeks of gestation and child neurodevelopment at 12, 24, and 36 months.
+
+After applying lognormal limit-of-detection imputation and specific-gravity standardization to account for urinary dilution, I used covariate-adjusted linear mixed-effects models to evaluate both average prenatal exposures and gestational window-specific associations with Bayley-II Mental Development Index and Psychomotor Development Index scores. Across visits, average prenatal OPE exposures showed largely null visit-specific associations with cognitive and psychomotor outcomes after adjusting for maternal and child covariates, with the exception of a positive association between BDCPP and PDI scores at 36 months (β=1.63; 95% CI: 0.31,2.95). Time-specific trajectory analyses comparing 16- and 26-week exposure windows showed largely consistent null patterns across development, except for a significant negative association for 26-week BCEtP with MDI at 24 months and a significant positive association for 16-week BDCPP with PDI at 36 months.
+
+Because urinary OPE metabolites exhibited moderate positive correlations, esecially later in gestation, a possible future direction is to apply g-computation (such as quantile-based g-computation) and multi-pollutant mixture modeling to evaluate the joint neurodevelopmental effects of simultaneous prenatal OPE co-exposures.
+
+## Citations
+
+1.  Letcher RJ GA. A Review of Organophosphate Esters in the Environment from Biological Effects to Distribution and Fate. *Bulletin of Environmental Contamination and Toxicology*. 2017;98(1):2-7. doi:[10.1007/s00128-016-1898-0](https://doi.org/10.1007/s00128-016-1898-0)
+2.  Percy Z, Chen A, Yang W, et al. Childhood urinary organophosphate esters and cognitive abilities in a longitudinal cohort study. *Environ Res*. 2022;215(Pt 1):114265. doi:[10.1016/j.envres.2022.114265](https://doi.org/10.1016/j.envres.2022.114265)
+3.  Puvvula J, Braun JM, Yolton K, et al. Association between gestational and childhood exposures to organophosphate esters and social skill, problem behavior among adolescents. *Environ Res*. 2026;301:124553. doi:[10.1016/j.envres.2026.124553](https://doi.org/10.1016/j.envres.2026.124553)
+4.  Vuong AM, Percy Z, Yang W, et al. Gestational organophosphate esters (OPEs) and executive function in adolescence: The HOME Study. *Environ Res*. 2024;263(Pt 3):120239. doi:[10.1016/j.envres.2024.120239](https://doi.org/10.1016/j.envres.2024.120239)
+5.  Cincinnati Children’s. HOME Study Summary \| Yolton Lab. Cincinnatichildrens.org. 2016. Accessed December 15, 2026. <https://www.cincinnatichildrens.org/research/divisions/g/pediatrics/labs/yolton/summary>
