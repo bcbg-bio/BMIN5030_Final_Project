@@ -10,46 +10,333 @@ embed-resources: true
 
 ------------------------------------------------------------------------
 
-Use this template to complete your project throughout the course. Your Final Project presentation will be based on the contents of this document. Replace the title/name above and text below with your own, but keep the headers. Feel free to change the theme and other display settings, although this is not required.
+
 
 ## Overview {#sec-overview}
 
-Give a brief a description of your project and its goal(s), what data you are using to complete it, and what two faculty/staff in different fields you have spoken to about your project with a brief summary of what you learned from each person. Include a link to your final project GitHub repository.
+Ambience is an ambient AI documentation tool that records the conversation between the provider and patient and drafts a clinical note in Epic for the provider to review and sign. Penn Medicine began rolling out Ambience in its emergency departments in September 2026. This project is an early evaluation using Epic Clarity data on ED provider notes from four Penn EDs. It asks three questions: what is linked to slow note completion, whether we can predict which notes are signed before the end of the shift, and whether note completion time changes after a provider starts using Ambience. I spoke with Dr. Jeffrey Moon (aCMIO Penn Medicine), who helped define which documentation outcomes matter most clinically, and Dr. Anish Agarwal, who advised me on study design.
 
-Ambience is an ambient AI documentation tool that records the conversation between the provider and patient and automatically drafts a clinical note in Epic for the provider to review and sign. Using time-stamped Epic clarity data from before and after go-live in the 7 Penn Emergency Departments, I will compare note completion time and after hours documentation. I spoke with Dr. Jeffrey Moon (aCMIO Penn Medicine) who helped define which documentation outcomes matter most clinically and Dr. Anish Agarwal who advised me on study design including the rollout structure.
+GitHub repository: <https://github.com/paripatn/BMIN5030_Final_Project>
 
 ## Introduction {#sec-introduction}
 
-Describe the problem addressed, its significance, and some background to motivate the problem. This should extend what is in the @sec-overview.
+Clinical documentation takes up a large share of emergency physicians' time and is a major contributor to burnout. In the ED, notes are often finished after the patient leaves or after the shift ends, which delays the medical record and adds unpaid work. Ambient AI scribes such as Ambience listen to the patient encounter and draft the note automatically, and health systems are adopting them quickly. However, most published studies of ambient AI have focused on outpatient clinics, and few have examined its effect in the emergency department. Penn Medicine's rollout of Ambience across its emergency departments offers a chance to understand what drives slow ED documentation and to take an early look at whether Ambience changes it.
 
-Clinical documentation takes up a large share of emergency physicians' time and is a major contributor to burnout. In the ED, notes are often finished after the patient leaves or after the shift ends, which delays the medical record and adds unpaid work. Ambient AI scribes such as Ambience listen to the patient encounter and draft the note automatically, and health systems are adopting them quickly. However, most published studies of ambient AI have focused on outpatient clinics, and few have examined its effect in the emergency department.Penn Medicine's rollout of Ambience across its emergency departments offers a chance to measure its real-world effect on documentation timeliness.
-
-Explain why your problem is interdisciplinary, what fields can contribute to its understanding, and incorporate background related to what you learned from meeting with faculty/staff.
-
-This problem is interdisciplinary because it draws on emergency medicine, clinical informatics, biostatistics and human factors. Emergency medicine defines which workflows and outcomes matter clinically, informatics provides the EHR data and an understanding of how the tool fits into Epic, and biostatistics guides a study design that can separate the tool's effect from other changes over time. As clinical lead for the ED Ambience rollout, I defined the documentation outcomes for this project and refined them through two meetings. Dr. Jeffrey Moon from the Department of Emergency Medicine provided departmental perspective on the rollout timeline, participating sites and how providers are using the tool in practice. Dr. Anish Agarwal advised on study design, which led to a cluster-randomized two-period trial in which provider clusters are randomized 1:1 to start Ambience either immediately or after a three-week control period.
+This problem is interdisciplinary because it draws on emergency medicine, clinical informatics, biostatistics and human factors. Emergency medicine defines which workflows and outcomes matter clinically, informatics provides the EHR data and an understanding of how the tool fits into Epic, and biostatistics guides a study design that can separate the tool's effect from other changes over time. As clinical lead for the ED Ambience rollout, I defined the documentation outcomes for this project and refined them through two meetings. Dr. Jeffrey Moon from the Department of Emergency Medicine provided departmental perspective on the rollout timeline, participating sites and how providers are using the tool in practice. Dr. Anish Agarwal advised on study design, including comparing each provider with themselves before and after starting Ambience.
 
 ## Methods {#sec-methods}
 
-Describe the data used and general methodological approach used to address the problem described in the @sec-introduction. Subsequently, incorporate full R code necessary to retrieve and clean data, and perform analysis. Be sure to include a description of code so that others (including your future self) can understand what you are doing and why.
-
-Baseline data come from Epic Clarity, accessed through Penn Medicine's Databricks environment. The dataset includes 290 ED providers across six Penn Medicine emergency departments, totaling 108,072 encounters: HUP, HUP 54th and Cedar, PPMC, PAH, CCH and MCP. Providers include 179 physicians, 96 physician assistants and 15 nurse practitioners. For each provider, the data include the average and median time from patient rooming to note start, time from note start to signature, note length and number of contacts per note. Provider names and identifiers are removed before analysis, and the raw data are not stored on GitHub. These data cover \[date range\] and serve as the pre-Ambience baseline. Providers will be split into two groups: one starts Ambience in Period 1, and the other serves as a control in Period 1 and starts Ambience in Period 2.
-
 ### Data
+
+Data come from Epic Clarity, accessed through Penn Medicine's Databricks environment. The extract includes every ED Provider Note from June 1 to mid-December 2026 at seven Penn EDs, with the note author, provider type, site, ESI level, disposition, patient language, whether Ambience was used, note authorship (solo or shared with a resident or advanced practice provider) and each provider's scheduled shift start and end time. Shift schedule data were available only for HUP, Cedar, PAH and PPMC, so the analysis is limited to those four sites. Provider and encounter identifiers are replaced with study IDs, and the raw data are not stored on GitHub.
+
+The main outcome is note completion time, the hours from note creation to signature. Secondary outcomes are whether the note was signed before the end of the provider's shift and within 72 hours of the shift end. Attendings work 9-hour shifts (8 clinical hours plus 1 hour for sign-out and documentation) and advanced practice providers work 12-hour shifts.
+
+### Data cleaning
+
+Notes were limited to the four sites with provider schedule data, because two outcomes depend on each provider's shift end time. Notes not matched to a scheduled shift (1,413) were removed for the same reason. Unsigned notes (212) have no completion time, and notes signed before they were created (1) or started before the patient arrived (5) are data errors. Notes taking more than 7 days to sign (534) reflect administrative backlog rather than normal workflow, and would skew results; notes signed late but within 7 days were kept. Duplicate notes by the same provider for the same encounter (18) were reduced to the first. Only standard 9-hour attending and 12-hour APP shifts were kept (684 removed), since other lengths likely reflect schedule errors. Missing values were under 1% for every variable and kept as an Unknown category. The authorship field was validated against the ED treatment team: 24% of notes were shared with a resident and 25% of encounters had a resident on the ED team.
+
+### Variables
+
+The primary outcome was note completion time (hours from note creation to signature), summarized with medians because the distribution is highly right-skewed. For question 2, the outcome was whether the note was signed before the provider's scheduled shift end, a binary measure of timely documentation. Predictors were chosen from prior ED audit-log research showing documentation effort varies with acuity and disposition, from clinical experience, and from features specific to Ambience: site, provider type, authorship (solo vs shared, since Ambience creates one note per recording), ESI acuity, disposition, patient language (for equity), shift type, weekend and Ambience use. For question 3, completion time was log-transformed (log of hours + 1, since some notes are signed in 0 hours) and modeled with provider fixed effects so each provider serves as their own control; authorship was added as an interaction term to test effect modification.
+
+```{r}
+library(tidyverse)
+library(lubridate)
+
+# Raw data are stored locally only (not in this repository) because they contain patient-level EHR data
+notes_raw <- read_csv("C:/Users/paripatin/Downloads/ed_provider_note_extract (1).csv", show_col_types = FALSE)
+nrow(notes_raw)
+
+# 1. Lowercase names and replace provider/encounter IDs with study IDs
+notes <- notes_raw |>
+  rename_with(tolower) |>
+  mutate(provider = as.integer(factor(author_prov_id)),
+         encounter = as.integer(factor(encounter_id))) |>
+  select(-author_prov_id, -encounter_id, -note_id)
+
+# 2. Keep the four sites with schedule data
+notes <- filter(notes, ed_site %in% c("HUP", "CEDAR", "PAH", "PPMC"))
+nrow(notes)
+
+# 3. Keep notes matched to a shift
+notes <- filter(notes, !is.na(shift_start_dttm), !is.na(shift_end_dttm))
+nrow(notes)
+
+# 4. Outcomes
+notes <- notes |>
+  mutate(doc_hrs = as.numeric(difftime(note_signed_dttm, note_created_dttm, units = "hours")),
+         hrs_after_shift = as.numeric(difftime(note_signed_dttm, shift_end_dttm, units = "hours")))
+
+# Signed notes only
+notes <- filter(notes, !is.na(doc_hrs))
+nrow(notes)
+
+# Signed after created
+notes <- filter(notes, doc_hrs >= 0)
+nrow(notes)
+
+# Signed within 7 days
+notes <- filter(notes, doc_hrs <= 168)
+nrow(notes)
+
+notes <- notes |>
+  mutate(signed_before_shift_end = factor(hrs_after_shift <= 0, levels = c(FALSE, TRUE),
+                                          labels = c("No", "Yes")),
+         signed_within_72h = factor(hrs_after_shift <= 72, levels = c(FALSE, TRUE),
+                                    labels = c("No", "Yes")))
+
+# 5. Recode predictors
+notes <- notes |>
+  mutate(
+    ambience_used = factor(ambience_used, levels = c("No", "Yes")),
+    esi_group = case_when(esi_level %in% 1:2 ~ "ESI 1-2",
+                          esi_level == 3 ~ "ESI 3",
+                          esi_level %in% 4:5 ~ "ESI 4-5",
+                          TRUE ~ "Unknown"),
+    language = case_when(patient_preferred_language == "English" ~ "English",
+                         is.na(patient_preferred_language) ~ "Unknown",
+                         TRUE ~ "Non-English"),
+    shift_hour = hour(shift_start_dttm),
+    shift_type = case_when(shift_hour >= 5 & shift_hour < 12 ~ "Day",
+                           shift_hour >= 12 & shift_hour < 19 ~ "Evening",
+                           TRUE ~ "Night"),
+    weekend = if_else(wday(shift_start_dttm, week_start = 1) >= 6, "Weekend", "Weekday")
+  )
+
+# 6. Missing values per column
+notes |>
+  summarize(across(everything(), ~ sum(is.na(.x)))) |>
+  pivot_longer(everything(), names_to = "column", values_to = "n_missing") |>
+  filter(n_missing > 0)
+
+# 7. More cleaning
+# Same provider + same patient = keep the first note only
+notes <- notes |> arrange(note_created_dttm) |> distinct(encounter, provider, .keep_all = TRUE)
+nrow(notes)
+
+# Note can't be started before the patient arrived
+notes <- filter(notes, note_created_dttm >= ed_arrival_dttm)
+nrow(notes)
+
+# Shift length
+notes <- notes |> mutate(shift_hrs = as.numeric(difftime(shift_end_dttm, shift_start_dttm, units = "hours")))
+notes |> count(shift_hrs = round(shift_hrs, 1)) |> arrange(desc(n))
+
+# Attendings work 9 hours, APPs work 12
+notes <- filter(notes, round(shift_hrs) %in% c(9, 12))
+nrow(notes)
+
+# Check categories
+notes |> count(ed_site)
+notes |> count(provider_type)
+notes |> count(note_authorship)
+
+
+```
+
+### Analysis
+
+Question 1 describes median note completion time and the percent of notes signed before shift end by site, provider type, authorship, acuity, disposition, language, shift type and day of week. Question 2 predicts whether a note is signed before the end of the shift using logistic regression and a random forest, compared with 10-fold cross-validation and AUC in a random sample of 20,000 notes. Question 3 compares each provider's notes from their last 15 shifts before and first 15 shifts after their first Ambience note, using a linear model of log note completion time with provider as a fixed effect. An interaction term tests whether the change differs for solo and shared notes, and a sensitivity analysis repeats the comparison with 10 shifts before and after.
 
 ## Results {#sec-results}
 
-Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
+### Question 1: What is linked to slow note completion?
 
-Results will be presented in the following tables and figures once post-implementation data are available.
+```{r}
+# Group shared notes together
+notes <- notes |> mutate(authorship = if_else(note_authorship == "Solo", "Solo", "Shared"))
 
-**Table 1. Baseline provider characteristics by group.** Number of providers, provider type (physician, physician assistant, nurse practitioner), ED site, total encounters, and baseline median time from note start to signature, shown separately for the group starting Ambience in Period 1 and the group starting in Period 2. This table confirms the two groups are comparable at baseline.
+# Overall summary
+notes |>
+  summarize(n_notes = n(),
+            n_providers = n_distinct(provider),
+            median_doc_hrs = median(doc_hrs),
+            pct_before_shift_end = mean(signed_before_shift_end == "Yes") * 100,
+            pct_within_72h = mean(signed_within_72h == "Yes") * 100,
+            pct_ambience = mean(ambience_used == "Yes") * 100)
 
-**Table 2. Primary outcome.** Median documentation time, from note creation to signature, for each group in each period, along with the estimated effect of Ambience versus control with a 95% confidence interval, adjusted for baseline documentation time.
+# Table 1: median hours and % signed before shift end, by each factor
+table1 <- bind_rows(
+  notes |> group_by(level = ed_site) |> summarize(n = n(), median_hrs = median(doc_hrs), pct_on_time = mean(signed_before_shift_end == "Yes") * 100) |> mutate(factor = "Site"),
+  notes |> group_by(level = provider_type) |> summarize(n = n(), median_hrs = median(doc_hrs), pct_on_time = mean(signed_before_shift_end == "Yes") * 100) |> mutate(factor = "Provider type"),
+  notes |> group_by(level = authorship) |> summarize(n = n(), median_hrs = median(doc_hrs), pct_on_time = mean(signed_before_shift_end == "Yes") * 100) |> mutate(factor = "Authorship"),
+  notes |> group_by(level = esi_group) |> summarize(n = n(), median_hrs = median(doc_hrs), pct_on_time = mean(signed_before_shift_end == "Yes") * 100) |> mutate(factor = "ESI"),
+  notes |> group_by(level = ed_disposition_group) |> summarize(n = n(), median_hrs = median(doc_hrs), pct_on_time = mean(signed_before_shift_end == "Yes") * 100) |> mutate(factor = "Disposition"),
+  notes |> group_by(level = language) |> summarize(n = n(), median_hrs = median(doc_hrs), pct_on_time = mean(signed_before_shift_end == "Yes") * 100) |> mutate(factor = "Language"),
+  notes |> group_by(level = shift_type) |> summarize(n = n(), median_hrs = median(doc_hrs), pct_on_time = mean(signed_before_shift_end == "Yes") * 100) |> mutate(factor = "Shift"),
+  notes |> group_by(level = weekend) |> summarize(n = n(), median_hrs = median(doc_hrs), pct_on_time = mean(signed_before_shift_end == "Yes") * 100) |> mutate(factor = "Day of week")
+) |>
+  select(factor, level, n, median_hrs, pct_on_time) |>
+  mutate(median_hrs = round(median_hrs, 1), pct_on_time = round(pct_on_time, 1))
 
-**Table 3. Secondary outcomes.** Time from disposition to note signature, and the percentage of notes signed within shift (under 8 hours), at 8-9 hours, and after shift (9 or more hours), by group and period.
+print(table1, n = 30)
 
-**Table 4. Subgroup analysis.** The primary outcome stratified by provider type and by ED site, to assess whether the effect of Ambience differs across these groups.
+# Plot: note completion time by site and provider type
+ggplot(notes, aes(x = ed_site, y = doc_hrs, fill = provider_type)) +
+  geom_boxplot(outlier.shape = NA) +
+  scale_y_log10() +
+  labs(x = "ED site", y = "Hours to sign note (log scale)", fill = "Provider type",
+       title = "Note completion time by site and provider type") +
+  theme_minimal()
+
+# Plot: Ambience use by week
+notes |>
+  mutate(week = floor_date(shift_start_dttm, "week")) |>
+  group_by(week) |>
+  summarize(pct_ambience = mean(ambience_used == "Yes") * 100) |>
+  ggplot(aes(x = week, y = pct_ambience)) +
+  geom_line() +
+  labs(x = "Week", y = "% of notes using Ambience", title = "Ambience use over time") +
+  theme_minimal()
+```
+A boxplot on a log scale shows the full skewed distribution by site and provider type without a few very late notes compressing the rest. A weekly line chart shows Ambience adoption over time and why the post-Ambience period is short.
+
+The analytic sample included 111,092 notes from 192 providers at four EDs. The median note completion time was 6.7 hours; 45.1% of notes were signed before the end of the shift and 96.6% within 72 hours. Shared notes took much longer than solo notes, with a median of 20.9 vs 4.4 hours. HUP had the longest completion time, at 15.4 hours vs 4.2 to 6.9 hours at the other sites. Higher acuity and admission were also associated with slower completion, with medians of 12.9 hours for ESI 1–2 and 13.8 hours for admitted patients. Ambience was used on 2.2% of notes overall, rising to about 16% by December.
+
+### Question 2: Predicting notes signed before shift end
+
+```{r}
+library(tidymodels)
+library(randomForest)
+
+# Model data: outcome + predictors, as factors
+model_data <- notes |>
+  select(signed_before_shift_end, ed_site, provider_type, authorship, esi_group,
+         ed_disposition_group, language, shift_type, weekend, ambience_used) |>
+  mutate(across(where(is.character), as.factor))
+
+# Random sample of 20,000 notes so the random forest runs in a reasonable time
+set.seed(1234)
+model_sample <- slice_sample(model_data, n = 20000)
+
+# 10-fold cross-validation
+folds <- vfold_cv(model_sample, v = 10)
+
+# Logistic regression
+lr_spec <- logistic_reg() |> set_engine("glm") |> set_mode("classification")
+lr_res <- lr_spec |>
+  fit_resamples(signed_before_shift_end ~ ., resamples = folds,
+                control = control_resamples(save_pred = TRUE))
+
+# Random forest
+rf_spec <- rand_forest(trees = 200) |> set_engine("randomForest") |> set_mode("classification")
+rf_res <- rf_spec |>
+  fit_resamples(signed_before_shift_end ~ ., resamples = folds,
+                control = control_resamples(save_pred = TRUE))
+
+# Compare accuracy and AUC
+collect_metrics(lr_res)
+collect_metrics(rf_res)
+
+# ROC curves
+bind_rows(
+  collect_predictions(lr_res) |> mutate(model = "Logistic regression"),
+  collect_predictions(rf_res) |> mutate(model = "Random forest")
+) |>
+  group_by(model) |>
+  roc_curve(signed_before_shift_end, .pred_No) |>
+  autoplot() +
+  labs(title = "ROC curves: signed before shift end")
+
+# Logistic regression odds ratios, fit on the 20,000 note sample
+lr_fit <- glm(signed_before_shift_end ~ ., data = model_sample, family = binomial)
+tidy(lr_fit, exponentiate = TRUE, conf.int = TRUE)
+
+# Random forest variable importance
+rf_fit <- randomForest(signed_before_shift_end ~ ., data = model_sample, ntree = 200, importance = TRUE)
+varImpPlot(rf_fit, type = 1, main = "Random forest variable importance")
+```
+
+ROC curves compare the two models' discrimination across all thresholds.
+
+In a random sample of 20,000 notes with 10-fold cross-validation, logistic regression and random forest performed similarly, with AUCs of 0.70 and 0.69. In the logistic regression, solo notes had higher odds of being signed before shift end than shared notes, OR 3.06 (95% CI 2.82–3.32). Night shifts, OR 1.84, and ESI 4–5, OR 1.63, were also associated with on-time signing, while HUP, OR 0.64, and physician assistants, OR 0.47, were associated with lower odds. Random forest variable importance ranked authorship and provider type highest.
+
+### Question 3: Early before vs after Ambience
+
+```{r}
+# Each provider's Ambience start = their first shift with an Ambience note
+amb_start <- notes |>
+  filter(ambience_used == "Yes") |>
+  group_by(provider) |>
+  summarize(amb_start = min(shift_start_dttm))
+
+# Each provider's shifts (provider + shift start time), labeled before or after
+shifts <- notes |>
+  inner_join(amb_start, by = "provider") |>
+  distinct(provider, shift_start_dttm, amb_start) |>
+  mutate(period = if_else(shift_start_dttm < amb_start, "Before", "After"))
+
+# Last 15 shifts before and first 15 shifts after
+before <- shifts |> filter(period == "Before") |> group_by(provider) |> slice_max(shift_start_dttm, n = 15)
+after  <- shifts |> filter(period == "After")  |> group_by(provider) |> slice_min(shift_start_dttm, n = 15)
+
+# Keep providers with a full 15 before and 15 after
+selected <- bind_rows(before, after) |>
+  group_by(provider) |>
+  filter(sum(period == "Before") == 15, sum(period == "After") == 15) |>
+  ungroup() |>
+  select(provider, shift_start_dttm, period)
+
+prepost <- notes |>
+  inner_join(selected, by = c("provider", "shift_start_dttm")) |>
+  mutate(period = factor(period, levels = c("Before", "After")))
+
+# How many providers, shifts and notes
+prepost |> summarize(n_providers = n_distinct(provider),
+                     n_shifts = n_distinct(provider, shift_start_dttm),
+                     n_notes = n())
+
+# Median hours and % on time, before vs after
+
+
+prepost |> group_by(period) |>
+  summarize(n = n(), median_hrs = median(doc_hrs), pct_on_time = mean(signed_before_shift_end == "Yes") * 100)
+
+# Model: each provider compared with themselves
+
+# log(doc_hrs + 1): completion times are right-skewed, and +1 handles notes signed in 0 hours
+# factor(provider): provider fixed effects, so each provider is compared with themselves
+
+prepost_model <- lm(log(doc_hrs + 1) ~ period + factor(provider), data = prepost)
+tidy(prepost_model, conf.int = TRUE) |> filter(term == "periodAfter")
+
+# Effect modification: solo vs shared
+prepost_int <- lm(log(doc_hrs + 1) ~ period * authorship + factor(provider), data = prepost)
+tidy(prepost_int, conf.int = TRUE) |> filter(str_detect(term, "period"))
+
+# Sensitivity analysis: 10 shifts before and 10 after
+before10 <- shifts |> filter(period == "Before") |> group_by(provider) |> slice_max(shift_start_dttm, n = 10)
+after10  <- shifts |> filter(period == "After")  |> group_by(provider) |> slice_min(shift_start_dttm, n = 10)
+
+selected10 <- bind_rows(before10, after10) |>
+  group_by(provider) |>
+  filter(sum(period == "Before") == 10, sum(period == "After") == 10) |>
+  ungroup() |>
+  select(provider, shift_start_dttm, period)
+
+prepost10 <- notes |>
+  inner_join(selected10, by = c("provider", "shift_start_dttm")) |>
+  mutate(period = factor(period, levels = c("Before", "After")))
+
+prepost10 |> summarize(n_providers = n_distinct(provider),
+                       n_shifts = n_distinct(provider, shift_start_dttm),
+                       n_notes = n())
+
+prepost10 |> group_by(period) |>
+  summarize(n = n(), median_hrs = median(doc_hrs), pct_on_time = mean(signed_before_shift_end == "Yes") * 100)
+
+
+
+prepost10_model <- lm(log(doc_hrs + 1) ~ period + factor(provider), data = prepost10)
+tidy(prepost10_model, conf.int = TRUE) |> filter(term == "periodAfter")
+```
+Twelve providers had 15 shifts before and 15 after starting Ambience, for 4,745 notes. Median completion time was 10.1 hours before and 9.0 hours after. In the within-provider model, note completion time was about 3% shorter after starting Ambience, a non-significant change with a 95% CI from 9% shorter to 4% longer and p = 0.44, and the change did not differ between solo and shared notes. In a sensitivity analysis using 10 shifts before and after, 24 providers qualified, and the result was similar: 4% shorter, with a 95% CI from 9% shorter to 2% longer and p = 0.19.
 
 ## Conclusion
 
-This the conclusion. The @sec-results can be invoked here.
+This early evaluation found that shared notes, mostly co-written with residents, were the strongest driver of slow ED documentation, with about three times lower odds of being signed before the end of the shift. HUP remained slower than the other sites after accounting for authorship. A simple logistic regression predicted on-time signing as well as a random forest, but its moderate AUC of 0.70 suggests that much of the variation comes from factors not captured here, such as shift volume and individual provider habits. In an early within-provider comparison, starting Ambience was associated with a small, non-significant reduction in note completion time of about 3 to 4%, consistent across two definitions of the before and after periods.
+
+These results are preliminary. Few providers had enough shifts after starting Ambience, the after period includes the learning curve, only four of seven EDs had shift schedule data, and providers chose when to start using the tool. The full evaluation will follow more providers over at least three months and should look specifically at shared notes, where delays are greatest and the one-note-per-recording design may fit least well.
+
+Because notes are clustered within providers and the models treat them as independent, confidence intervals are likely too narrow; a mixed model with a provider random effect is a planned next step. Shift volume was also not available and likely explains part of the remaining variation.
