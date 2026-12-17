@@ -6,15 +6,15 @@ editor: visual
 
 ## Overview
 
-Influenza vaccine responses varies across individuals, but the factors associated with a strong antibody response are not fully understood. Using FluPRINT data, this project examines whether age and baseline IFN-γ and IL-10 measurements differ between low and high responders. Recorded influenza vaccination history is also preliminarily explored where available. Since participants also come from multiple studies with different levels of data coverage, the analysis considers study membership and interprets results in light of missing information.
+FluPRINT includes immune measurements from 740 influenza-vaccination study participants, but the availability of vaccine-response outcomes varies across the combined studies. This project examines how response and baseline immune-assay coverage shape the group that can be analyzed. It then explores whether selected baseline cytokine and B-cell measurements relate to antibody response among participants with usable outcomes. In order to assess antibody responses in older adults, whose outcomes are unavailable in the combined FluPRINT export, related source study SDY212, was additionally examined.
 
 ## Introduction
 
-Antibody responses to seasonal influenza vaccination vary between individuals, and age and baseline immune activity may help explain some of that variation. This project utilizes the FluPRINT dataset to bring together participant information and immune measurements from multiple influenza vaccination studies and make it possible to examine these relationships across studies.
+Influenza vaccination does not produce the same antibody response in everyone. Baseline immune measurements may help explain some of that variation, but studying their relationship with response requires both measurements to be available for the same person. FluPRINT brings together participants from several vaccination studies, creating an opportunity to examine immune patterns across studies while also raising questions about which participants are represented in each analysis.
 
-FluPRINT defines vaccine response using hemagglutination inhibition (HAI) antibody titers; participants were classified as high responders (1) when their postvaccination titers reached at least 40 for every vaccine strain and their geometric mean titer increased at least fourfold. Participants with a recorded response who did not meet both criteria were classified as low responders (0).
+FluPRINT classifies vaccine response using hemagglutination inhibition (HAI) antibody titers. A high responder (1) reached a postvaccination titer of at least 40 for every vaccine strain and had at least a fourfold increase in geometric mean titer. Participants with a recorded outcome who did not meet both criteria were classified as low responders (0).
 
-Using this definition, this project examines whether age and two baseline immune markers, IFN-γ and IL-10, are associated with response group. It also explores how recorded influenza vaccination history relates to response.
+The primary question is how differences in response availability and immune-assay coverage affect the conclusions that can be drawn from FluPRINT. Within the eligible sample, the project examines baseline cytokine patterns and a selected B-cell population in relation to antibody response. Age and study membership are considered throughout because the participants with available outcomes may differ from the full dataset. Paired HAI measurements from the related ImmPort SDY212 study are also examined separately to explore older-adult responses (without assuming its subject records can be matched to individual FluPRINT donors).
 
 ## Methods
 
@@ -43,15 +43,355 @@ nrow(fluprint_visits)
 count(fluprint_visits, vaccine_response)
 ```
 
-The FluPRINT export was loaded from the downloaded fluprint_export.csv. Because each participant can have many measurement rows, records were reduced to distinct combinations of donor ID, visit ID, study ID, age, and vaccine response before counting response groups. Only records with a response of 0 or 1 and a recorded age were used for response comparisons. "NULL" text values were treated as missing information.
+The FluPRINT export was loaded from the downloaded fluprint_export.csv. Since each participant can have many measurement rows, records were reduced to their distinct donor-level observations before counting response groups. This prevented donors with more recorded markers from being counted more than once. Responses coded "0" and "1" were then treated as recorded low- and high-response outcomes, while "NULL" was treated as an unavailable response. Outcome availability was first summarized across all studies and by age group (under 18, 18-49, and 50 years or older). Donors without a recorded response were retained in these coverage summaries but excluded from comparisons of vaccine-response groups.
 
-Age was summarized and plotted by response group. Baseline immune measurements were identified using visit_day == 0. IFN-γ (L50_IFNG) and IL-10 (L50_IL10) were selected for closer examination because both were measured for a substantial number of participants, and their normalized values were compared using boxplots and medians. Separate logistic regression models examined each marker’s association with high versus low response while accounting for age and study (focused on using studies 17, 18, and 21). A separate model examined age and response in the same three studies.
+To trace the missing outcomes among older donors, the original HAI source files for studies 15, 17, and 18 were inspected for participant ages and day 0 and day 28 measurements. These studies were selected for this check because they contained the older donors whose responses were unavailable in the combined export. This check also counted participants in each file (without attempting to link identifiers to donor IDs) in order to assess the age coverage of the available HAI records rather than whether a particular donor’s titers had been collected. Baseline immune measurements were identified using visit_day==0 so that the markers examined as predictors preceded the vaccine-response outcome. L50 and cell-frequency assay coverage were summarized separately, including the number of donors who had both an assay and a recorded response. Assay presence was distinguished from a complete analytic panel, since a donor could have some baseline measurements without having every marker required for a given analysis.
 
-An exploratory panel analysis applied the same model to 50 L50 markers measured once per participant in the same 233-person sample; FASL was excluded because 18 participants had duplicate baseline measurements, and p-values were adjusted across markers using the Benjamini-Hochberg method.
+The related ImmPort SDY212 release was examined separately to determine whether an associated source study contained older-adult HAI responses. Its participant-age and HAI-result tables were joined using the source study’s subject and study-arm identifiers. Day 0 and day 28 titers were paired for each participant and vaccine strain, and participants with paired positive titers for all three strains were retained. A geometric mean titer was calculated across strains at each day, with the day 28-to-day 0 ratio used to measure antibody change. For comparison with the FluPRINT response definition, a participant was classified as a high responder when the geometric mean titer increased at least fourfold and every day 28 strain titer reached 40. Fold-rise distributions were compared between the younger and older SDY212 cohorts using a Wilcoxon rank-sum test, while the proportions meeting the derived high-response rule were compared using Fisher’s exact test. Individual fold rises were plotted alongside boxplots to show the spread within each cohort. SDY212 subject records were not assumed to match individual donors in the combined FluPRINT export.
 
-Lastly, recorded influenza vaccination history was summarized separately. Responses coded "0" and "1" were retained for this exploratory comparison, while "NULL" was excluded. Since history was missing for many participants and its availability differed by study, vaccination-history results were reported descriptively.
+Age was summarized and plotted by response group among donors with recorded outcomes. Baseline IFN-γ (L50_IFNG) and IL-10 (L50_IL10) were selected for closer examination because both were measured for a substantial number of participants. Their normalized values were compared using boxplots and medians, allowing differences in the distribution of these continuous markers to be assessed across the two response groups. Separate logistic regression models examined each marker’s association with high versus low response while accounting for age and study. An additional model examined age and response in studies 17, 18, and 21.
+
+Studies 17, 18, and 21 were used for the subsequent immune-marker models because they provided a shared sample of donors with recorded responses and the baseline measurements required for the complete L50 panel. Restricting these models to the same studies and donors made the marker comparisons more consistent, although it also narrowed the population of focus. An exploratory panel analysis applied age- and study-adjusted logistic models to 50 L50 markers measured once per participant in the same 233-person sample. FASL was excluded because 18 participants had duplicate baseline measurements for that marker. P-values were adjusted across the 50 models using the Benjamini-Hochberg method to account for multiple comparisons.
+
+The 50-marker panel was also analyzed using principal component analysis to assess whether variation shared across markers related to response. Marker values were standardized before analysis so that differences in scale did not determine the components, and response labels were not used to calculate them. Scores on the first two components were plotted by response and by study to examine visible grouping. The standardized first component was then tested in a logistic model adjusting for age and study. A separate linear model examined its association with the log2-transformed FluPRINT antibody-change measure (d_geo_mean), adjusting for log2 baseline geometric mean titer, age, and study. Baseline titer was included because the magnitude of antibody change is related to its starting value.
+
+A focused cell-frequency analysis examined baseline IgD-CD27+ B cells among 191 donors with the required measurements in studies 17, 18, and 21. A study-faceted scatterplot was used to inspect the relationship between this continuous cell percentage and antibody change. Linear regression then estimated the association per five-percentage-point difference in the cell population, adjusting for log2 baseline titer, age, and study. The outcome was transformed as log2(d_geo_mean + 1) to retain an observed zero value. Lastly, recorded influenza vaccination history was summarized separately. Responses coded "0" and "1" were retained for this exploratory comparison, while NULL outcomes were excluded. Since history was missing for many participants and its availability differed by study, vaccination-history results were reported descriptively.
 
 ## Results
+
+```{r}
+# reduce repeated measurement rows to one record per donor
+donor_summary <- fluprint |>
+  distinct(donor_id, study_id, visit_age, vaccine_response) |>
+  mutate(
+    response_recorded = vaccine_response %in% c("0", "1"),
+    high_response = vaccine_response == "1"
+  )
+
+# identify which donors have baseline immune measurements
+assay_availability <- fluprint |>
+  filter(visit_day == 0) |>
+  group_by(donor_id) |>
+  summarise(
+    has_L50 = any(grepl("^L50_", name_formatted)),
+    has_cell_frequencies = any(assay == 4),
+    .groups = "drop"
+  )
+
+# count response availability once per donor in each study
+study_availability_check <- donor_summary |>
+  group_by(study_id) |>
+  summarise(
+    donors = n(),
+    recorded_responses = sum(response_recorded),
+    recorded_percent = round(
+      100 * sum(response_recorded) / n(), 1
+    ),
+    .groups = "drop"
+  )
+
+# Summarize participant composition, response availability, and assay coverage
+study_overview <- donor_summary |>
+  left_join(assay_availability, by = "donor_id") |>
+  mutate(
+    has_L50 = coalesce(has_L50, FALSE),
+    has_cell_frequencies = coalesce(has_cell_frequencies, FALSE)
+  ) |>
+  group_by(study_id) |>
+  summarise(
+    median_age_all = median(visit_age, na.rm = TRUE),
+    high_responders = sum(high_response, na.rm = TRUE),
+    baseline_L50 = sum(has_L50),
+    baseline_cell_frequencies = sum(has_cell_frequencies),
+    .groups = "drop"
+  ) |>
+  left_join(study_availability_check, by = "study_id") |>
+  mutate(
+    high_response_percent = round(
+      100 * high_responders / recorded_responses, 1
+    )
+  ) |>
+  select(
+    study_id, donors, median_age_all,
+    recorded_responses, recorded_percent,
+    high_responders, high_response_percent,
+    baseline_L50, baseline_cell_frequencies
+  )
+
+print(study_overview, n = Inf, width = Inf)
+```
+
+```{r}
+study_analysis_coverage <- donor_summary |>
+  left_join(assay_availability, by = "donor_id") |>
+  mutate(
+    has_L50 = coalesce(has_L50, FALSE),
+    has_cell_frequencies = coalesce(has_cell_frequencies, FALSE)
+  ) |>
+  group_by(study_id) |>
+  summarise(
+    response_and_L50 = sum(response_recorded & has_L50),
+    response_and_cells = sum(response_recorded & has_cell_frequencies),
+    response_and_both = sum(
+      response_recorded & has_L50 & has_cell_frequencies
+    ),
+    .groups = "drop"
+  )
+
+print(study_analysis_coverage, n = Inf)
+```
+
+```{r}
+age_availability <- donor_summary |>
+  mutate(
+    response_status = if_else(
+      response_recorded, "Recorded", "Unavailable"
+    )
+  )
+
+age_availability |>
+  group_by(study_id, response_status) |>
+  summarise(
+    donors = n(),
+    median_age = round(median(visit_age, na.rm = TRUE), 2),
+    youngest = round(min(visit_age, na.rm = TRUE), 2),
+    oldest = round(max(visit_age, na.rm = TRUE), 2),
+    .groups = "drop"
+  ) |>
+  print(n = Inf)
+
+ggplot(
+  age_availability |> filter(study_id %in% c(15, 17, 18, 21)),
+  aes(x = response_status, y = visit_age, fill = response_status)
+) +
+  geom_boxplot(outlier.alpha = 0.4) +
+  facet_wrap(~ study_id) +
+  labs(
+    title = "Age differs by vaccine-response availability",
+    x = "Vaccine response field",
+    y = "Age (years)"
+  ) +
+  theme_bw() +
+  guides(fill = "none")
+```
+
+```{r}
+age_group_coverage <- donor_summary |>
+  mutate(
+    age_group = case_when(
+      visit_age < 18 ~ "Under 18",
+      visit_age < 50 ~ "18-49",
+      TRUE ~ "50 or older"
+    ),
+    age_group = factor(
+      age_group,
+      levels = c("Under 18", "18-49", "50 or older")
+    )
+  ) |>
+  group_by(study_id, age_group) |>
+  summarise(
+    donors = n(),
+    response_recorded = sum(response_recorded),
+    recorded_percent = round(100 * response_recorded / donors, 1),
+    .groups = "drop"
+  )
+
+age_group_coverage |>
+  print(n = Inf)
+
+age_group_coverage |>
+  group_by(age_group) |>
+  summarise(
+    donors = sum(donors),
+    response_recorded = sum(response_recorded),
+    recorded_percent = round(100 * response_recorded / donors, 1),
+    .groups = "drop"
+  )
+```
+
+```{r}
+age_assay_coverage <- donor_summary |>
+  left_join(assay_availability, by = "donor_id") |>
+  mutate(
+    has_L50 = coalesce(has_L50, FALSE),
+    has_cell_frequencies = coalesce(has_cell_frequencies, FALSE),
+    recorded_and_L50 = response_recorded & has_L50,
+    recorded_and_cells = response_recorded & has_cell_frequencies,
+    age_group = case_when(
+      visit_age < 18 ~ "Under 18",
+      visit_age < 50 ~ "18-49",
+      TRUE ~ "50 or older"
+    ),
+    age_group = factor(
+      age_group,
+      levels = c("Under 18", "18-49", "50 or older")
+    )
+  ) |>
+  group_by(age_group) |>
+  summarise(
+    donors = n(),
+    response_recorded = sum(response_recorded),
+    baseline_L50 = sum(has_L50),
+    response_and_L50 = sum(recorded_and_L50),
+    baseline_cells = sum(has_cell_frequencies),
+    response_and_cells = sum(recorded_and_cells),
+    .groups = "drop"
+  )
+
+print(age_assay_coverage, n = Inf, width = Inf)
+```
+
+Response availability differed substantially across age groups. Outcomes were recorded in FluPRINT for 108 of 148 donors under 18 (73.0%) and 255 of 367 donors aged 18-49 (69.5%), but for none of the 225 donors aged 50 or older. The lack of older-adult outcomes was not simply a lack of baseline immune data: 202 donors in that age group had baseline L50 measurements. Requiring both a baseline assay and a recorded response therefore excluded an entire age group from the FluPRINT response analyses. Coverage also varied by study, making study membership an important focus while interpreting the eligible sample.
+
+```{r}
+# check the original HAI files for studies containing donors aged 50+
+hai_files <- c("15/67.csv", "17/91.csv", "18/44.csv")
+hai_zip <- "data/raw_data_for_import.zip"
+
+hai_source <- purrr::map_dfr(hai_files, function(file_name) {
+  read.csv(
+    unz(hai_zip, file_name),
+    stringsAsFactors = FALSE
+  ) |>
+    mutate(
+      source_file = file_name,
+      study_id = as.integer(sub("/.*", "", file_name)),
+      age_years = as.numeric(Age)
+    )
+})
+
+hai_source |>
+  group_by(study_id, source_file) |>
+  summarise(
+    participants = n_distinct(Person),
+    day_0_participants = n_distinct(Person[Day == "Day00"]),
+    day_28_participants = n_distinct(Person[Day == "Day28"]),
+    participants_50_or_older =
+      n_distinct(Person[!is.na(age_years) & age_years >= 50]),
+    .groups = "drop"
+  ) |>
+  print(n = Inf)
+```
+
+The three HAI files inspected in the published FluPRINT raw-data archive contained day 0 and day 28 measurements but no participants aged 50 or older. Since the HAI files contained no older adults, a separate dataset (ImmPort SDY212) was found to examine whether paired responses from older adults were available and/or significant.
+
+```{r}
+# load the SDY212 tables from the smaller zip file
+sdy_zip <- "data/SDY212-DR68_Tab.zip"
+sdy_prefix <- "SDY212-DR68_Tab/Tab/"
+
+read_sdy_table <- function(filename) {
+  read.delim(
+    unz(sdy_zip, paste0(sdy_prefix, filename)),
+    stringsAsFactors = FALSE
+  )
+}
+
+# get each participant's age and study group
+sdy_ages <- read_sdy_table("arm_2_subject.txt") |>
+  select(
+    SUBJECT_ACCESSION, ARM_ACCESSION,
+    age = MIN_SUBJECT_AGE_IN_YEARS
+  )
+
+# keep the fields needed to compare HAI titers before and after vaccination
+sdy_hai <- read_sdy_table("hai_result.txt") |>
+  select(
+    SUBJECT_ACCESSION, ARM_ACCESSION,
+    STUDY_TIME_COLLECTED, VIRUS_STRAIN_REPORTED,
+    VALUE_PREFERRED
+  )
+
+# check for repeated titers for the same person, strain, and day
+stopifnot(
+  !anyDuplicated(sdy_hai[c(
+    "SUBJECT_ACCESSION", "VIRUS_STRAIN_REPORTED",
+    "STUDY_TIME_COLLECTED"
+  )])
+)
+
+# put day 0 and day 28 titers on the same row for each strain
+sdy_paired <- sdy_hai |>
+  inner_join(
+    sdy_ages,
+    by = c("SUBJECT_ACCESSION", "ARM_ACCESSION")
+  ) |>
+  filter(STUDY_TIME_COLLECTED %in% c(0, 28)) |>
+  pivot_wider(
+    names_from = STUDY_TIME_COLLECTED,
+    values_from = VALUE_PREFERRED,
+    names_prefix = "day_"
+  ) |>
+  filter(
+    !is.na(day_0), !is.na(day_28),
+    day_0 > 0, day_28 > 0
+  ) |>
+  mutate(
+    age_group = if_else(
+      ARM_ACCESSION == "ARM895", "Older", "Younger"
+    ),
+    log2_fold_rise = log2(day_28 / day_0)
+  )
+
+# calculate one response per person across the three vaccine strains
+sdy_subjects <- sdy_paired |>
+  group_by(SUBJECT_ACCESSION, age, age_group) |>
+  summarise(
+    strains = n_distinct(VIRUS_STRAIN_REPORTED),
+    log2_baseline_gmt = mean(log2(day_0)),
+    log2_post_gmt = mean(log2(day_28)),
+    log2_gmt_fold_rise = mean(log2_fold_rise),
+    all_post_titers_40 = all(day_28 >= 40),
+    .groups = "drop"
+  ) |>
+  filter(strains == 3) |>
+  mutate(
+    gmt_fold_rise = 2^log2_gmt_fold_rise,
+    fluprint_style_high =
+      log2_gmt_fold_rise >= 2 & all_post_titers_40
+  )
+
+# compare the younger and older groups
+sdy_subjects |>
+  group_by(age_group) |>
+  summarise(
+    participants = n(),
+    median_age = median(age),
+    median_baseline_gmt = median(2^log2_baseline_gmt),
+    median_post_gmt = median(2^log2_post_gmt),
+    median_gmt_fold_rise = median(gmt_fold_rise),
+    high_percent = round(
+      100 * mean(fluprint_style_high), 1
+    ),
+    fluprint_style_high = sum(fluprint_style_high),
+    .groups = "drop"
+  )
+
+# compare fold rises and the proportion meeting the response rule
+wilcox.test(log2_gmt_fold_rise ~ age_group, data = sdy_subjects)
+fisher.test(table(
+  sdy_subjects$age_group,
+  sdy_subjects$fluprint_style_high
+))
+
+# plot each person's change; the dashed line marks a fourfold rise
+ggplot(
+  sdy_subjects,
+  aes(x = age_group, y = log2_gmt_fold_rise, fill = age_group)
+) +
+  geom_boxplot(width = 0.5, outlier.shape = NA) +
+  geom_jitter(width = 0.12, alpha = 0.7) +
+  geom_hline(yintercept = 2, linetype = "dashed") +
+  labs(
+    title = "Paired HAI responses in the SDY212 source study",
+    x = "SDY212 cohort",
+    y = "Log2 day-28/day-0 geometric-mean titer"
+  ) +
+  theme_bw() +
+  guides(fill = "none")
+```
+
+Paired HAI measurements were available for 60 older and 29 younger SDY212 participants. Older participants had a median baseline geometric-mean titer of 20 and a median fold rise of 2.00, compared with 40 and 3.17 among younger participants. Five older participants (8.3%) and 12 younger participants (41.4%) met the applied FluPRINT-style high-response rule. Fold-rise distributions differed in the unadjusted Wilcoxon comparison (p = 0.0066), as did the proportions meeting the response rule (Fisher’s exact p = 0.00042). The cohorts differed in baseline titer as well as age, but their records could not be matched directly to FluPRINT donors.
 
 ```{r}
 # keep donors with a recorded response
@@ -92,7 +432,7 @@ response_data |>
 
 ```
 
-Response groups were unevenly distributed across studies. For example, study 21 included 33 low and 37 high responders, whereas study 18 included 80 low and 33 high responders. Because study membership was also related to the observed response distribution, the regression analyses can be understood to account for study.
+Response groups were unevenly distributed across studies. For example, study 21 included 33 low and 37 high responders, whereas study 18 included 80 low and 33 high responders. Study was therefore included as a covariate in the immune-marker models so that differences in the contributing studies would not be attributed solely to baseline marker values.
 
 ```{r}
 # count participants with each selected baseline marker
@@ -264,7 +604,7 @@ history_analysis |>
   )
 ```
 
-Vaccination history was recorded as 0 or 1 for 141 of the 363 participants with a recorded vaccine response. Response group 1 included 8 of 26 participants (30.8%) with history 0 and 21 of 115 (18.3%) with history 1; however, it is also important to note that vaccination history was unavailable for most participants, and the mix of participants differed across studies.
+Vaccination history was recorded as 0 or 1 for 141 of the 363 participants with a recorded vaccine response. High response was observed in 8 of 26 participants (30.8%) with history 0 and 21 of 115 (18.3%) with history 1. History was unavailable for the remaining 222 participants, and its availability differed by study.
 
 ```{r}
 # compare response rates across studies
@@ -375,7 +715,8 @@ panel_data <- fluprint |>
   filter(
     visit_day == 0,
     study_id %in% c(17, 18, 21),
-    name_formatted %in% panel_markers
+    name_formatted %in% panel_markers,
+    donor_id %in% response_data$donor_id
   ) |>
   select(donor_id, name_formatted, data) |>
   left_join(
@@ -427,3 +768,412 @@ panel_results |>
 ```
 
 The broader analysis tested 50 baseline L50 markers in the same 233 participants, using a separate age- and study-adjusted logistic model for each marker. HGF and leptin had unadjusted p-values below 0.05, with estimated odds ratios of 1.52 and 1.32, respectively. After Benjamini-Hochberg correction for the 50 comparisons, no marker met the 0.05 threshold. The panel therefore did not identify a baseline marker with a clear association with high response after accounting for multiple testing.
+
+```{r}
+# check whether the 50 markers form a complete panel for each donor
+panel_readiness <- panel_data |>
+  group_by(donor_id, study_id, vaccine_response, visit_age) |>
+  summarise(
+    marker_rows = n(),
+    distinct_markers = n_distinct(name_formatted),
+    missing_values = sum(is.na(data)),
+    .groups = "drop"
+  )
+
+# overall completeness
+panel_readiness |>
+  summarise(
+    donors = n_distinct(donor_id),
+    complete_panels = sum(
+      marker_rows == 50 &
+        distinct_markers == 50 &
+        missing_values == 0 &
+        !is.na(visit_age) &
+        !is.na(vaccine_response)
+    ),
+    incomplete_panels = sum(marker_rows != 50 | distinct_markers != 50),
+    missing_ages = sum(is.na(visit_age)),
+    missing_responses = sum(is.na(vaccine_response))
+  )
+
+# number of low and high responders available in each study
+panel_readiness |>
+  count(study_id, vaccine_response, name = "participants") |>
+  print(n = Inf)
+
+# show how many markers each donor actually has
+panel_readiness |>
+  count(distinct_markers, name = "participants") |>
+  print(n = Inf)
+```
+
+```{r}
+# put one participant on each row and one marker in each column
+panel_wide <- panel_data |>
+  select(donor_id, study_id, vaccine_response, visit_age,
+         name_formatted, data) |>
+  pivot_wider(
+    names_from = name_formatted,
+    values_from = data
+  )
+
+# standardize markers so each contributes on a comparable scale
+marker_matrix <- panel_wide |>
+  select(all_of(panel_markers))
+
+pca_fit <- prcomp(marker_matrix, center = TRUE, scale. = TRUE)
+
+# how much marker variation do the first components capture?
+pca_variance <- tibble(
+  component = paste0("PC", seq_along(pca_fit$sdev)),
+  percent_variance = 100 * pca_fit$sdev^2 / sum(pca_fit$sdev^2)
+)
+
+pca_variance |> slice_head(n = 10)
+
+# add each participant's PC scores to their study and response information
+pca_scores <- bind_cols(
+  panel_wide |> select(donor_id, study_id, vaccine_response),
+  as_tibble(pca_fit$x[, 1:2])
+)
+
+# color by response; separate panels make study differences visible
+ggplot(pca_scores, aes(PC1, PC2, color = vaccine_response)) +
+  geom_point(alpha = 0.7) +
+  facet_wrap(~ study_id) +
+  labs(
+    title = "Baseline immune marker patterns by study",
+    color = "Vaccine response",
+    x = "PC1",
+    y = "PC2"
+  ) +
+  theme_bw()
+
+# see whether studies occupy different parts of the same PC space
+ggplot(pca_scores, aes(PC1, PC2, color = factor(study_id))) +
+  geom_point(alpha = 0.7) +
+  labs(
+    title = "Baseline immune marker patterns across studies",
+    color = "Study ID",
+    x = "PC1",
+    y = "PC2"
+  ) +
+  theme_bw()
+
+# markers contributing most strongly to PC1 and PC2
+pca_loadings <- as_tibble(
+  pca_fit$rotation[, 1:2],
+  rownames = "marker"
+)
+
+pca_loadings |>
+  mutate(contribution = abs(PC1)) |>
+  arrange(desc(contribution)) |>
+  select(marker, PC1, PC2) |>
+  slice_head(n = 10)
+
+pca_loadings |>
+  mutate(contribution = abs(PC2)) |>
+  arrange(desc(contribution)) |>
+  select(marker, PC1, PC2) |>
+  slice_head(n = 10)
+```
+
+The first principal component explained 42.5% of variation across the standardized L50 markers, while the second explained 6.9%. Several markers contributed in the same direction to PC1, suggesting that it summarized a shared baseline marker pattern rather than the behavior of a single cytokine. In the PC1–PC2 plots, high and low responders overlapped within each study; neither component visibly separated the response groups. The study-colored plot was also examined because differences among the contributing studies could affect the pooled pattern.
+
+```{r}
+# test the dominant baseline immune pattern, accounting for age and study
+pc1_analysis <- pca_scores |>
+  left_join(
+    panel_wide |> select(donor_id, visit_age),
+    by = "donor_id"
+  ) |>
+  mutate(
+    response_binary = as.integer(vaccine_response),
+    PC1_standardized = as.numeric(scale(PC1))
+  )
+
+pc1_model <- glm(
+  response_binary ~ PC1_standardized + visit_age + factor(study_id),
+  data = pc1_analysis,
+  family = binomial()
+)
+
+summary(pc1_model)
+
+# odds ratio and approx 95% ci per 1 SD higher PC1
+pc1_estimate <- coef(summary(pc1_model))["PC1_standardized", ]
+
+tibble(
+  participants = nobs(pc1_model),
+  odds_ratio = exp(pc1_estimate["Estimate"]),
+  ci_lower = exp(pc1_estimate["Estimate"] -
+                   1.96 * pc1_estimate["Std. Error"]),
+  ci_upper = exp(pc1_estimate["Estimate"] +
+                   1.96 * pc1_estimate["Std. Error"]),
+  p_value = pc1_estimate["Pr(>|z|)"]
+)
+```
+
+```{r}
+# find antibody-titer measurements and their visit days
+fluprint |>
+  filter(
+    donor_id %in% response_data$donor_id,
+    grepl("HAI|hemagglut", paste(assay, name_formatted),
+          ignore.case = TRUE)
+  ) |>
+  group_by(assay, name_formatted, visit_day, units) |>
+  summarise(
+    participants = n_distinct(donor_id),
+    measurements = n(),
+    .groups = "drop"
+  ) |>
+  arrange(assay, name_formatted, visit_day) |>
+  print(n = 100)
+```
+
+```{r}
+antibody_check <- panel_wide |>
+  select(donor_id, study_id, vaccine_response) |>
+  left_join(
+    fluprint |>
+      distinct(donor_id, geo_mean, d_geo_mean) |>
+      mutate(
+        geo_mean = as.numeric(na_if(as.character(geo_mean), "NULL")),
+        d_geo_mean = as.numeric(na_if(as.character(d_geo_mean), "NULL"))
+      ),
+    by = "donor_id"
+  )
+
+antibody_check |>
+  group_by(study_id, vaccine_response) |>
+  summarise(
+    participants = n(),
+    missing_baseline_titer = sum(is.na(geo_mean)),
+    missing_antibody_change = sum(is.na(d_geo_mean)),
+    median_baseline_titer = median(geo_mean, na.rm = TRUE),
+    median_antibody_change = median(d_geo_mean, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  print(n = Inf)
+```
+
+```{r}
+ggplot(antibody_check, aes(x = d_geo_mean)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  facet_wrap(~ study_id, scales = "free_y") +
+  labs(
+    title = "Distribution of the antibody-change measure",
+    x = "d_geo_mean (FluPRINT export)",
+    y = "Participants"
+  ) +
+  theme_bw()
+
+antibody_check |>
+  group_by(study_id) |>
+  summarise(
+    participants = n(),
+    minimum = min(d_geo_mean),
+    median = median(d_geo_mean),
+    upper_quartile = quantile(d_geo_mean, 0.75),
+    maximum = max(d_geo_mean),
+    .groups = "drop"
+  )
+```
+
+```{r}
+continuous_analysis <- pca_scores |>
+  left_join(
+    antibody_check |>
+      select(donor_id, geo_mean, d_geo_mean),
+    by = "donor_id"
+  ) |>
+  left_join(
+    panel_wide |> select(donor_id, visit_age),
+    by = "donor_id"
+  ) |>
+  mutate(
+    PC1_standardized = as.numeric(scale(PC1)),
+    log2_antibody_change = log2(d_geo_mean),
+    log2_baseline_titer = log2(geo_mean)
+  )
+
+# confirm the transformation produced usable values
+continuous_analysis |>
+  summarise(
+    participants = n(),
+    invalid_change = sum(!is.finite(log2_antibody_change)),
+    invalid_baseline = sum(!is.finite(log2_baseline_titer))
+  )
+
+change_model <- lm(
+  log2_antibody_change ~ PC1_standardized +
+    log2_baseline_titer + visit_age + factor(study_id),
+  data = continuous_analysis
+)
+
+summary(change_model)
+confint(change_model)["PC1_standardized", ]
+```
+
+PC1 was also not clearly associated with the continuous antibody-change measure after adjustment for baseline titer, age, and study (estimated change in log2 antibody change per standard deviation of PC1 = 0.047; 95% CI, -0.110 to 0.204; p = 0.556; n = 233). Baseline titer also had a negative coefficient in this model.
+
+```{r}
+fluprint |>
+  filter(
+    visit_day == 0,
+    donor_id %in% response_data$donor_id
+  ) |>
+  group_by(assay, units) |>
+  summarise(
+    participants = n_distinct(donor_id),
+    markers = n_distinct(name_formatted),
+    studies = n_distinct(study_id),
+    low_responders = n_distinct(donor_id[vaccine_response == "0"]),
+    high_responders = n_distinct(donor_id[vaccine_response == "1"]),
+    .groups = "drop"
+  ) |>
+  arrange(desc(participants)) |>
+  print(n = Inf)
+```
+
+```{r}
+b_cell_check <- fluprint |>
+  filter(
+    assay == 4,
+    visit_day == 0,
+    study_id %in% c(17, 18, 21),
+    donor_id %in% response_data$donor_id,
+    name_formatted %in% c(
+      "memory_B_cells",
+      "plasmablasts",
+      "IgD_neg_CD27_pos_B_cells"
+    )
+  )
+
+b_cell_check |>
+  group_by(name_formatted, units, study_id, vaccine_response) |>
+  summarise(
+    participants = n_distinct(donor_id),
+    rows = n(),
+    missing_values = sum(is.na(data)),
+    .groups = "drop"
+  ) |>
+  print(n = Inf)
+
+b_cell_check |>
+  distinct(name_formatted, name, subset, units) |>
+  print(n = Inf)
+```
+
+```{r}
+b_cell_wide <- b_cell_check |>
+  select(donor_id, name_formatted, data) |>
+  pivot_wider(
+    names_from = name_formatted,
+    values_from = data
+  ) |>
+  left_join(
+    response_data |>
+      select(donor_id, study_id, visit_age, vaccine_response),
+    by = "donor_id"
+  ) |>
+  left_join(
+    fluprint |>
+      distinct(donor_id, geo_mean, d_geo_mean) |>
+      mutate(
+        geo_mean = as.numeric(na_if(as.character(geo_mean), "NULL")),
+        d_geo_mean = as.numeric(na_if(as.character(d_geo_mean), "NULL"))
+      ),
+    by = "donor_id"
+  )
+
+# check that the resulting table still has one row per person
+b_cell_wide |>
+  summarise(
+    participants = n(),
+    unique_donors = n_distinct(donor_id),
+    missing_antibody_change = sum(is.na(d_geo_mean))
+  )
+
+# Compare the cell measurements across studies
+b_cell_wide |>
+  pivot_longer(
+    cols = c(IgD_neg_CD27_pos_B_cells, memory_B_cells, plasmablasts),
+    names_to = "cell_population",
+    values_to = "percent_of_parent"
+  ) |>
+  group_by(study_id, cell_population) |>
+  summarise(
+    participants = n(),
+    median_percent = median(percent_of_parent),
+    lower_quartile = quantile(percent_of_parent, 0.25),
+    upper_quartile = quantile(percent_of_parent, 0.75),
+    .groups = "drop"
+  ) |>
+  print(n = Inf)
+```
+
+The three selected B-cell populations were measured in 191 participants from studies 17, 18, and 21, with one row per donor after the measurements were combined. Baseline IgD-CD27+ B cells varied across studies: the median was 9.18% of the parent population in study 17, 8.94% in study 18, and 13.0% in study 21.
+
+```{r}
+b_cell_analysis <- b_cell_wide |>
+  mutate(
+    log2_antibody_change = log2(d_geo_mean + 1),
+    log2_baseline_titer = log2(geo_mean),
+    igd_cd27_per_5_percent = IgD_neg_CD27_pos_B_cells / 5
+  )
+
+# check that the log transformations are valid
+b_cell_analysis |>
+  summarise(
+    participants = n(),
+    invalid_change = sum(!is.finite(log2_antibody_change)),
+    invalid_baseline = sum(!is.finite(log2_baseline_titer))
+  )
+
+ggplot(
+  b_cell_analysis,
+  aes(x = IgD_neg_CD27_pos_B_cells, y = log2_antibody_change)
+) +
+  geom_point(alpha = 0.65) +
+  facet_wrap(~ study_id) +
+  labs(
+    title = "Baseline IgD-CD27+ B cells and antibody change",
+    x = "IgD-CD27+ B cells (% of parent)",
+    y = "log2(d_geo_mean + 1)"
+  ) +
+  theme_bw()
+
+b_cell_model <- lm(
+  log2_antibody_change ~ igd_cd27_per_5_percent +
+    log2_baseline_titer + visit_age + factor(study_id),
+  data = b_cell_analysis
+)
+
+summary(b_cell_model)
+confint(b_cell_model)["igd_cd27_per_5_percent", ]
+```
+
+The scatterplots did not show a clear relationship between baseline IgD-CD27+ B-cell percentage and antibody change within the three studies. After adjusting for baseline titer, age, and study, each five-percentage-point increase in this cell population was associated with an estimated -0.047 difference in log2(d_geo_mean + 1) (95% CI, -0.167 to 0.074; p = 0.444; n = 191). The confidence interval includes differences in either direction, so this analysis does not provide clear evidence of an association in the available sample. Baseline titer remained related to the change measure, although that relationship should be interpreted with the same caution noted for the PC1 model because baseline titer contributes to the definition of antibody change.
+
+## Conclusion
+
+Vaccine-response availability substantially limited which FluPRINT participants could be included in immune-response analyses. A response was recorded for 363 of 740 donors (49.1%). None of the 225 donors aged 50 or older had a recorded response, despite baseline L50 measurements being available for 202 of them. The inspected FluPRINT HAI source files additionally did not resolve this gap; however, the separately analyzed SDY212 source-study release contained paired HAI measurements for 60 older and 29 younger participants. Thus, the absence of older response labels in the FluPRINT export should not be interpreted as evidence that older participants could not be studied in the source data. It is also important to note that since there was no participant-level link between the two datasets, HAI outcomes could not be mapped to FluPRINT donors or included in the pooled immune-marker models.
+
+Within the eligible FluPRINT sample, the baseline measurements examined did not show clear evidence of an association with vaccine response after accounting for age and study. Neither IFN-γ nor IL-10 clearly distinguished high from low responders among 233 donors. No marker in the 50-marker L50 panel met the significance threshold after correction for multiple testing. The first principal component, which explained 42.5% of variation across that panel, was not clearly associated with high response (odds ratio per standard deviation = 1.12; 95% CI, 0.85–1.48; p = 0.427) or with the continuous antibody-change measure (p = 0.556). The focused IgD-CD27+ B-cell analysis also found no clear association with antibody change among 191 donors (p = 0.444). However, it is acknowledged that these results do not rule out smaller associations or relationships involving markers and participants outside the available analytic samples.
+
+In that SDY212 source-study release, 5 of 60 older participants (8.3%) and 12 of 29 younger participants (41.4%) met the applied FluPRINT-style high-response rule. Their median geometric-mean titer fold rises were 2.00 and 3.17, respectively. These unadjusted comparisons describe distinct age cohorts with different baseline titers; they do not establish an independent effect of age. The strongest finding about FluPRINT is therefore also about the conditions under which it can be used to study vaccine response: requiring both immune measurements and recorded outcomes produced a younger, study-specific analytic population. Future work regarding the subject should expand the number of participants with matched baseline immune measurements and postvaccination HAI outcomes, particularly among older adults, so that the relationships examined here can be tested across a broader age range. Linking FluPRINT donors to source-study HAI records would be a useful first step, followed by additional cohorts to assess whether the weak associations observed in the available sample persist when outcome and assay coverage improve.
+
+## References
+
+Tomic, A., Tomic, I., Dekker, C. L., Maecker, H. T., & Davis, M. M. (2019). The FluPRINT dataset, a multidimensional analysis of the influenza vaccine imprint on the immune system. *Scientific Data, 6*, 214. <https://doi.org/10.1038/s41597-019-0213-4>
+
+Tomic, A., & Tomic, I. (2019). *The FluPRINT database* \[Data set\]. Zenodo. <https://doi.org/10.5281/zenodo.3222451>
+
+Tomic, A., & Tomic, I. (2019). *Raw data for the generation of the FluPRINT dataset* \[Data set\]. Zenodo. <https://doi.org/10.5281/zenodo.3213899>
+
+ImmPort. *SDY212: Apoptosis and other immune biomarkers predict influenza vaccine (TIV 2008) responsiveness, SLVP015* \[Data set\]. https://doi.org/10.21430/M37NGTHMDS
+
+Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to multiple testing. *Journal of the Royal Statistical Society: Series B (Methodological), 57*(1), 289–300. <https://doi.org/10.1111/j.2517-6161.1995.tb02031.x>
