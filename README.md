@@ -1,19 +1,40 @@
-# BMIN5030 Final Project
+# Radiation Dose Across Photon-Counting and Conventional CT Scanners
 
-This repository contains templates for the final written report and GitHub repository. Follow the instructions below to clone this repository, and then turn in your final project's code via a pull request to this repository.
+**BMIN 5030: Data Science for Biomedical Informatics — Final Project**
+Kaviya Muralidharan, University of Pennsylvania
 
-1. To start, **fork** this BMIN503_Final_Project repository.
-1. **Clone** the forked repository to your computer.
-1. Modify the files provided, add your own, and **commit** changes to complete your final project.
-1. **Push**/sync the changes up to your GitHub account.
-1. Create a **pull request** on this, the original BMIN503_Final_Project, repository to turn in your final project.
+## Overview
 
+This project examines how patient factors, especially body mass index (BMI), relate to CT
+radiation dose, and whether this relationship differs between photon-counting CT (PCCT) and
+conventional energy-integrating detector CT (EID-CT). Using dose-monitoring records, I 
+compared CTDIvol for abdomen/pelvis CT exams across scanner types and used
+multivariable linear regression to model dose as a function of scanner type, procedure, BMI,
+age, and sex, including interactions.
 
-Follow the instructions [here][forking] if you are unsure what the above steps mean.
+This project was developed with guidance from Dr. Ali Dhanaliwala (Department of Radiology,
+University of Pennsylvania), whose research compares PCCT and conventional CT in patients
+with obesity.
 
-DUE DATE FOR FINAL VERSION: 12/18/25 11:59PM EST. This is a hard deadline. Turn in whatever you have by this date.
+## Repository Contents
 
+`final_project.qmd` -- Quarto report with all code, methods, results, and conclusions.
 
-<!-- Links -->
-[forking]: https://guides.github.com/activities/forking/
+`final_project.html` -- Rendered html final report (open in a web browser).
 
+`README.md` -- This file.
+
+`.gitignore` -- Excludes the data file and R workspace files from the repository that are not neccessary/private.
+
+## Data Availability
+
+The analysis uses de-identified CT dose records from DoseTrack (Penn Medicine), provided by
+Penn Radiology. Because these are clinical data, **the dataset is not included in this
+repository**. The code in `final_project.qmd` expects the data file (`Demo_data.xlsx`) to be
+in the project folder.
+
+## Software
+
+R with the following packages: `tidyverse`, `readxl`, `broom`, `modelsummary`.
+To reproduce the report, place the data file in the project folder, open
+`BMIN_Final_Project.Rproj` in RStudio, and render `final_project.qmd`.
