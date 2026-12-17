@@ -1,0 +1,576 @@
+---
+title: "Phenotyping Hemolytic Anemia to Drive the First Step of Workup"
+subtitle: "BMIN5030 Final Project"
+author: "Aidan Petrovich"
+format:
+  html:
+    fig-dpi: 200
+editor: visual
+number-sections: true
+embed-resources: true
+execute:
+  warning: false
+  message: false
+---
+
+------------------------------------------------------------------------
+
+## Overview {#sec-overview}
+
+Autoimmune hemolytic anemia (AIHA) is often diagnosed late because the workup begins with a hemolysis panel, which is ordered only when someone suspects AIHA as a cause of anemia. Using MIMIC-IV, I built a computable phenotype for hemolysis and AIHA. I then found anemic patients who were never worked up for hemolysis and trained a model that recommends a hemolysis panel from the CBC, age, and sex.
+
+I met with Dr. Daniel Herman in Pathology and Laboratory Medicine, also an expert in clinical decision support, who advised me to start with a model using the CBC and demographic information and to build the cohort from new normocytic and macrocytic anemia, excluding certain common causes. I defined hemolysis as at least 2 of these 3: low haptoglobin, high LDH, and high indirect bilirubin.
+
+His work spans pathology, computable phenotypes, and clinical decision support, so this project brought those fields together.
+
+Final project repository: <https://github.com/aidanpetro1/BMIN5030_Final_Project>
+
+## Introduction {#sec-introduction}
+
+AIHA is an anemia caused by autoantibodies that destroy red blood cells. Anemia is common; however, hemolysis and other autoimmune causes of anemia are not, so part of the workup is not ordered unless there is high suspicion. The standard workup uses haptoglobin, LDH, and indirect bilirubin to confirm hemolysis. Subsequently, a DAT is ordered to show that it is immune in nature. However, hemolysis also leaves evidence on the CBC, including a raised MCV, RDW, and, in certain subtypes, MCHC. A model that reads these traces in commonly ordered labs could help recognize people who would benefit from an earlier workup for hemolysis and help identify immune causes of hemolysis earlier.
+
+The problem draws on several fields. Hematology defines AIHA and its workup. Laboratory medicine explains the CBC changes and sets the cutoffs for abnormal labs. Clinical informatics turns codes and labs into computable phenotypes and helps integrate them in a pragmatic way into physician workflow.
+
+I used two models: a lasso, because it is simple to explain and handles CBC values that overlap with each other, and a random forest, to check whether a more complex model finds patterns the lasso misses. I predict hemolysis rather than AIHA because MIMIC-IV has no DAT and only 72 patients met the AIHA definition.
+
+## Methods {#sec-methods}
+
+I used MIMIC-IV version 3.1, a deidentified database from Beth Israel Deaconess Medical Center, available through PhysioNet. I started with each adult's first CBC showing a normocytic or macrocytic anemia, and then excluded patients with sickle cell disease or CKD. I then checked whether they had a hemolysis workup from 1 day before to 7 days after their CBC, meaning at least 2 of haptoglobin, LDH, and indirect bilirubin were measured. Hemolysis meant at least 2 of these were abnormal, and AIHA meant hemolysis plus a diagnosis code.
+
+I trained a lasso and a random forest on the tested patients to predict hemolysis from the CBC, age, and sex, using 5-fold cross-validation. I then applied the lasso to untested patients to see how many would be flagged at different thresholds. I also repeated the analysis with a stricter definition of hemolysis that required a low haptoglobin.
+
+I used the CBC, age, and sex as predictors because they are available for nearly every anemic patient before a hemolysis panel is ordered. I required an MCV of at least 80 because microcytic anemia usually points to other causes, such as iron deficiency. I excluded sickle cell disease because it already explains hemolysis, and CKD because it is a common separate cause of anemia.
+
+### Data
+
+-   Six `hosp` tables: `patients`, `admissions`, `labevents`, `d_labitems`, `diagnoses_icd`, `d_icd_diagnoses`
+-   The code reads the files from `mimic_dir`
+
+### Approach
+
+| Step | Question | Definition |
+|------------------------|------------------------|------------------------|
+| 1\. Index CBC | New normocytic or macrocytic anemia? | First adult CBC with hemoglobin \<13 g/dL (men) or \<12 g/dL (women) and MCV ≥80 fL; sickle cell disease and CKD excluded |
+| 2\. Workup status | Was hemolysis checked? | ≥2 of haptoglobin, LDH, indirect bilirubin measured from 1 day before to 7 days after the index CBC |
+| 3\. Hemolysis | Was it positive? | ≥2 of haptoglobin \<30 mg/dL, LDH \>250 IU/L, indirect bilirubin \>1.0 mg/dL |
+| 4\. AIHA | Was it autoimmune? | Hemolysis plus an AIHA code (D59.0, D59.1x, or 283.0) on an admission ending at or after the index CBC |
+| 5\. CDS model | Should an untested patient get a panel? | Model trained on tested patients to predict hemolysis from the index CBC, age, and sex, then applied to untested patients |
+
+**Secondary analyses**
+
+-   Alert rates: what the model catches if it alerts on only the top 5%, 10%, or 20% of scores
+-   Stricter label (requires low haptoglobin): checks whether label noise limits the model
+
+**Notes**
+
+-   The model learns only from patients clinicians chose to test (see results)
+-   Counts from 1 to 9 are shown as "\<10", per the PhysioNet data use agreement
+
+### Setup
+
+```{r setup}
+library(tidyverse)
+library(glmnet)
+library(ranger)
+library(pROC)
+library(rsample)
+
+# Folder holding the MIMIC-IV v3.1 hosp files (*.csv.gz)
+mimic_dir <- "C:/Course/mimic-iv-3.1/hosp"
+
+read_mimic <- function(table, ...) {
+  read_csv(file.path(mimic_dir, paste0(table, ".csv.gz")),
+           show_col_types = FALSE, ...)
+}
+
+set.seed(5030)
+
+# PhysioNet: show counts between 1 and 9 as "<10"
+suppress <- function(n) if_else(n > 0 & n < 10, "<10", format(n, big.mark = ","))
+```
+
+### What MIMIC-IV records for this workup
+
+Which steps of the workup does MIMIC-IV record?
+
+```{r dictionaries}
+d_icd <- read_mimic("d_icd_diagnoses", col_types = cols(icd_code = "c"))
+d_lab <- read_mimic("d_labitems")
+
+# Autoimmune hemolytic anemia codes
+d_icd |>
+  filter((icd_version == 10 & icd_code %in% c("D590", "D591", "D5910", "D5911", "D5912", "D5913", "D5919")) |
+         (icd_version == 9  & icd_code == "2830"))
+
+# Hemolysis labs and blood bank tests
+d_lab |>
+  filter(fluid == "Blood",
+         str_detect(str_to_lower(label),
+           "haptoglobin|lactate dehydrogenase \\(ld\\)|bilirubin, indirect|reticulocyte count, automated|coomb|antiglobulin|cold|agglut")) |>
+  arrange(label)
+```
+
+-   Hemolysis labs are present
+-   No DAT or cold agglutinin titer, so the immune step cannot be observed
+-   v3.1 has ICD-10 subtype codes (D59.10 to D59.19), so warm AIHA and CAD can be told apart by code
+-   The model targets the step we can observe: the hemolysis panel
+
+### Extracting CBCs and hemolysis labs
+
+```{r lab-items}
+lab_items <- tribble(
+  ~itemid, ~feature,
+  51222, "hgb",   51279, "rbc",   51250, "mcv",   51248, "mch",
+  51249, "mchc",  51277, "rdw",   51301, "wbc",   51265, "plt",
+  50935, "hapto", 50954, "ldh",   50884, "ibili"
+)
+cbc_features <- c("hgb", "rbc", "mcv", "mch", "mchc", "rdw", "wbc", "plt")
+
+d_lab |> semi_join(lab_items, by = "itemid") |> select(itemid, label, category)
+```
+
+-   `labevents` is read in chunks, keeping only these items, and cached
+-   Haptoglobin below the detection limit has no numeric value; its comment gives the limit (for example "\<10")
+-   That limit is used as the value; all limits are below 30 mg/dL, so these count as low
+
+```{r lab-extract}
+lab_cache <- file.path(dirname(mimic_dir), "labs_long.rds")
+
+if (file.exists(lab_cache)) {
+  labs_long <- readRDS(lab_cache)
+} else {
+  # Haptoglobin below the detection limit has no numeric value; the comment
+  # holds the limit ("<10", "LESS THAN 5"), which is used as the value
+  keep <- function(x, pos) {
+    x |>
+      filter(itemid %in% lab_items$itemid) |>
+      mutate(limit = as.numeric(str_match(comments, regex("^\\s*(?:<|less than)\\s*(\\d+)",
+                                                         ignore_case = TRUE))[, 2]),
+             valuenum = if_else(itemid == 50935 & is.na(valuenum), limit, valuenum)) |>
+      filter(!is.na(valuenum)) |>
+      select(-comments, -limit)
+  }
+  labs_long <- read_csv_chunked(
+    file.path(mimic_dir, "labevents.csv.gz"),
+    DataFrameCallback$new(keep),
+    chunk_size = 1e6,
+    col_types = cols_only(subject_id = "i", specimen_id = "i", itemid = "i",
+                          charttime = "T", valuenum = "d", comments = "c")) |>
+    inner_join(lab_items, by = "itemid")
+  saveRDS(labs_long, lab_cache)
+}
+
+labs_long |> count(feature, name = "results")
+```
+
+### Step 1: index CBC and exclusions
+
+-   Index CBC: each adult's first CBC that meets the anemia and MCV criteria
+-   Excluded: a sickle cell disease code (D57, 282.6) or CKD code (N18, 585) on any admission
+
+```{r index-cbc}
+patients   <- read_mimic("patients")
+admissions <- read_mimic("admissions")
+dx         <- read_mimic("diagnoses_icd", col_types = cols(icd_code = "c"))
+
+# One row per CBC specimen
+cbc <- labs_long |>
+  filter(feature %in% cbc_features) |>
+  group_by(subject_id, specimen_id, charttime, feature) |>
+  summarise(value = first(valuenum), .groups = "drop") |>
+  pivot_wider(names_from = feature, values_from = value)
+
+# Age is reconstructed from MIMIC's shifted anchor year
+index_cbc <- cbc |>
+  filter(!is.na(hgb), !is.na(mcv)) |>
+  inner_join(patients |> select(subject_id, gender, anchor_age, anchor_year),
+             by = "subject_id") |>
+  mutate(age = anchor_age + year(charttime) - anchor_year,
+         anemic = if_else(gender == "M", hgb < 13, hgb < 12)) |>
+  filter(age >= 18, anemic, mcv >= 80) |>
+  group_by(subject_id) |>
+  slice_min(charttime, n = 1, with_ties = FALSE) |>
+  ungroup() |>
+  rename(index_time = charttime)
+
+excluded <- dx |>
+  filter((icd_version == 10 & str_detect(icd_code, "^(D57|N18)")) |
+         (icd_version == 9  & str_detect(icd_code, "^(2826|585)"))) |>
+  distinct(subject_id)
+
+# Cohort: one row per patient, anchored at the index CBC
+cohort <- index_cbc |> anti_join(excluded, by = "subject_id")
+```
+
+### Steps 2 to 4: workup status and phenotypes
+
+-   For each lab, the most abnormal value in the window is kept (lowest haptoglobin, highest LDH and bilirubin), so one normal repeat does not hide an abnormal result
+-   The window runs from 1 day before to 7 days after the index CBC, to catch labs drawn as part of the same workup
+
+```{r phenotype}
+# Most abnormal value of each hemolysis lab in the workup window
+window_labs <- labs_long |>
+  filter(feature %in% c("hapto", "ldh", "ibili")) |>
+  inner_join(cohort |> select(subject_id, index_time), by = "subject_id") |>
+  filter(charttime >= index_time - days(1), charttime <= index_time + days(7)) |>
+  group_by(subject_id, feature) |>
+  summarise(value = if (first(feature) == "hapto") min(valuenum) else max(valuenum),
+            .groups = "drop") |>
+  pivot_wider(names_from = feature, values_from = value)
+
+aiha_codes <- c("D590", "D591", "D5910", "D5911", "D5912", "D5913", "D5919", "2830")
+
+# Patients with an AIHA code on an admission ending at or after the index CBC
+aiha_after_index <- dx |>
+  filter(icd_code %in% aiha_codes) |>
+  inner_join(admissions |> select(hadm_id, dischtime), by = "hadm_id") |>
+  inner_join(cohort |> select(subject_id, index_time), by = "subject_id") |>
+  filter(dischtime >= index_time) |>
+  distinct(subject_id)
+
+# Assign each patient to a tier; a missing lab counts as not abnormal
+phenotype <- cohort |>
+  left_join(window_labs, by = "subject_id") |>
+  mutate(
+    n_measured = (!is.na(hapto)) + (!is.na(ldh)) + (!is.na(ibili)),
+    n_abnormal = coalesce(hapto < 30, FALSE) + coalesce(ldh > 250, FALSE) +
+                 coalesce(ibili > 1.0, FALSE),
+    worked_up  = n_measured >= 2,
+    hemolysis  = worked_up & n_abnormal >= 2,
+    aiha_code  = subject_id %in% aiha_after_index$subject_id,
+    aiha       = hemolysis & aiha_code,
+    group = case_when(
+      aiha       ~ "AIHA (hemolysis + AIHA code)",
+      hemolysis  ~ "Hemolysis, no AIHA code",
+      worked_up  ~ "Worked up, no hemolysis",
+      TRUE       ~ "Not worked up"))
+```
+
+## Results {#sec-results}
+
+### Cohort and phenotype
+
+```{r cohort-flow}
+tibble(
+  step = c("Adults with a qualifying anemic CBC",
+           "After excluding sickle cell disease and CKD",
+           "Worked up (at least 2 of 3 hemolysis labs)",
+           "Hemolysis phenotype",
+           "AIHA phenotype"),
+  patients = c(nrow(index_cbc), nrow(cohort), sum(phenotype$worked_up),
+               sum(phenotype$hemolysis), sum(phenotype$aiha))
+)
+
+phenotype |> count(group, name = "patients")
+```
+
+The table compares every predictor across the four groups. The plot below it shows the four CBC values most tied to hemolysis: Hgb is lowest in AIHA, and MCV, MCHC, and RDW rise from no hemolysis, to hemolysis, to AIHA.
+
+```{r predictors-by-group}
+group_order <- c("Not worked up", "Worked up, no hemolysis",
+                 "Hemolysis, no AIHA code", "AIHA (hemolysis + AIHA code)")
+
+# Median (25th to 75th percentile) of each predictor, and percent male
+med_iqr <- function(x) {
+  q <- quantile(x, c(0.5, 0.25, 0.75), na.rm = TRUE)
+  sprintf("%.1f (%.1f to %.1f)", q[1], q[2], q[3])
+}
+
+phenotype |>
+  mutate(group = factor(group, levels = group_order)) |>
+  group_by(group) |>
+  summarise(Patients = format(n(), big.mark = ","),
+            `Age (years)` = med_iqr(age),
+            `Male (%)` = sprintf("%.1f", 100 * mean(gender == "M")),
+            `Hgb (g/dL)` = med_iqr(hgb), `RBC (m/uL)` = med_iqr(rbc),
+            `MCV (fL)` = med_iqr(mcv), `MCH (pg)` = med_iqr(mch),
+            `MCHC (g/dL)` = med_iqr(mchc), `RDW (%)` = med_iqr(rdw),
+            `WBC (K/uL)` = med_iqr(wbc), `Platelets (K/uL)` = med_iqr(plt)) |>
+  pivot_longer(-group, names_to = "Predictor") |>
+  pivot_wider(names_from = group, values_from = value) |>
+  knitr::kable(caption = "Predictors at the index CBC by phenotype group: median (25th to 75th percentile) unless noted.")
+```
+
+```{r cbc-by-group}
+#| fig-cap: "CBC indices at the index CBC by phenotype group. Boxes show the 25th to 75th percentiles and the median; whiskers show the 5th to 95th percentiles. Only these summaries are plotted, no individual values."
+#| fig-width: 10
+#| fig-height: 6
+index_names <- c(hgb = "Hgb (g/dL)", mcv = "MCV (fL)", mchc = "MCHC (g/dL)", rdw = "RDW (%)")
+
+phenotype |>
+  select(group, all_of(names(index_names))) |>
+  pivot_longer(-group, names_to = "index", values_to = "value") |>
+  group_by(group, index) |>
+  summarise(ymin   = quantile(value, 0.05, na.rm = TRUE),
+            lower  = quantile(value, 0.25, na.rm = TRUE),
+            middle = quantile(value, 0.50, na.rm = TRUE),
+            upper  = quantile(value, 0.75, na.rm = TRUE),
+            ymax   = quantile(value, 0.95, na.rm = TRUE), .groups = "drop") |>
+  mutate(group = factor(group, levels = group_order),
+         index = factor(index_names[index], levels = index_names)) |>
+  ggplot(aes(group, ymin = ymin, lower = lower, middle = middle, upper = upper, ymax = ymax)) +
+  geom_boxplot(stat = "identity", fill = "grey85", colour = "grey25", width = 0.6) +
+  facet_wrap(~ index, scales = "free_y") +
+  scale_x_discrete(labels = function(x) str_wrap(x, 12)) +
+  labs(x = NULL, y = NULL) +
+  theme_minimal(base_size = 13)
+```
+
+### Step 5: model recommending a hemolysis panel
+
+-   Lasso logistic regression vs random forest
+-   5-fold stratified cross-validation on worked-up patients
+-   Threshold set to catch 90% of hemolysis cases
+-   The model is then applied to untested patients
+
+```{r model}
+# Training data: worked-up patients with a complete CBC
+model_data <- phenotype |>
+  filter(worked_up) |>
+  mutate(male = as.integer(gender == "M"),
+         y = factor(hemolysis, levels = c(FALSE, TRUE), labels = c("no", "yes"))) |>
+  select(subject_id, y, all_of(cbc_features), age, male) |>
+  drop_na()
+
+predictors <- c(cbc_features, "age", "male")
+
+# Worked-up patients with complete CBCs, by hemolysis label
+model_data |> count(y)
+```
+
+Patients missing any CBC value were left out of the model (`r sum(phenotype$worked_up) - nrow(model_data)` of `r format(sum(phenotype$worked_up), big.mark = ",")` worked-up patients), since both models need complete predictors.
+
+```{r model-cv}
+# Fit and predict functions for each model; lambda.1se gives the simpler lasso
+fit_lasso <- function(train) {
+  cv.glmnet(as.matrix(train[predictors]), train$y, family = "binomial", alpha = 1)
+}
+pred_lasso <- function(fit, newdata) {
+  as.numeric(predict(fit, as.matrix(newdata[predictors]), s = "lambda.1se",
+                     type = "response"))
+}
+fit_rf <- function(train) {
+  ranger(y ~ ., data = train[c("y", predictors)], probability = TRUE,
+         num.trees = 500)
+}
+pred_rf <- function(fit, newdata) predict(fit, newdata[predictors])$predictions[, "yes"]
+
+# Out-of-fold scores from both models, 5-fold CV stratified by label
+cv_predict <- function(d) {
+  map_dfr(vfold_cv(d, v = 5, strata = y)$splits, function(s) {
+    train <- analysis(s); test <- assessment(s)
+    tibble(subject_id = test$subject_id, y = test$y,
+           lasso = pred_lasso(fit_lasso(train), test),
+           rf    = pred_rf(fit_rf(train), test))
+  })
+}
+roc_of <- function(p, m) {
+  roc(p$y, p[[m]], levels = c("no", "yes"), direction = "<", quiet = TRUE)
+}
+auroc_table <- function(p) {
+  map_dfr(c("lasso", "rf"), function(m) {
+    r <- roc_of(p, m); ci <- ci.auc(r)
+    tibble(model = m, auroc = as.numeric(auc(r)), lower = ci[1], upper = ci[3])
+  })
+}
+
+cv_preds  <- cv_predict(model_data)
+auc_table <- auroc_table(cv_preds)
+auc_table
+```
+
+```{r roc-plot}
+#| fig-cap: "Cross-validated ROC curves for predicting the hemolysis phenotype."
+#| fig-width: 6.5
+#| fig-height: 6
+map_dfr(c("lasso", "rf"), function(m) {
+  r <- roc_of(cv_preds, m)
+  tibble(model = m, fpr = 1 - r$specificities, tpr = r$sensitivities)
+}) |>
+  mutate(model = recode(model, lasso = "Lasso", rf = "Random forest")) |>
+  ggplot(aes(fpr, tpr, linetype = model)) +
+  geom_step(colour = "grey15") +
+  geom_abline(linetype = "dotted", colour = "grey50") +
+  coord_equal() +
+  labs(x = "1 - specificity", y = "Sensitivity", linetype = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "inside", legend.position.inside = c(0.75, 0.15))
+```
+
+I also plotted precision against recall because hemolysis is the less common outcome, and an ROC curve can look good even when many alerts are wrong. Precision shows how often an alert would be right, which matters most to the clinicians who receive it.
+
+```{r pr-curve}
+#| fig-cap: "Cross-validated precision-recall curves for the hemolysis phenotype. The dotted line is the base rate: the precision of testing worked-up patients at random. Curves start at 10 patients flagged."
+#| fig-width: 6.5
+#| fig-height: 6
+# Precision (PPV) and recall (sensitivity) at every possible threshold
+pr_of <- function(p, m) {
+  tibble(score = p[[m]], case = p$y == "yes") |>
+    group_by(score) |>
+    summarise(flagged = n(), cases = sum(case)) |>
+    arrange(desc(score)) |>
+    mutate(flagged = cumsum(flagged), cases = cumsum(cases),
+           recall = cases / max(cases), precision = cases / flagged)
+}
+pr_curves <- bind_rows(Lasso = pr_of(cv_preds, "lasso"),
+                       `Random forest` = pr_of(cv_preds, "rf"), .id = "model")
+
+# Average precision: the area under each curve
+pr_table <- pr_curves |>
+  group_by(model) |>
+  summarise(average_precision = sum(diff(c(0, recall)) * precision)) |>
+  mutate(base_rate = mean(cv_preds$y == "yes"))
+pr_table
+
+pr_curves |>
+  filter(flagged >= 10) |>
+  ggplot(aes(recall, precision, linetype = model)) +
+  geom_line(colour = "grey15") +
+  geom_hline(yintercept = mean(cv_preds$y == "yes"), linetype = "dotted", colour = "grey50") +
+  coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
+  labs(x = "Recall (sensitivity)", y = "Precision (PPV)", linetype = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "inside", legend.position.inside = c(0.75, 0.85))
+```
+
+```{r recommend}
+# Threshold that catches 90% of hemolysis cases in cross-validation (lasso)
+threshold <- quantile(cv_preds$lasso[cv_preds$y == "yes"], 0.10)
+
+at_threshold <- cv_preds |>
+  summarise(sensitivity = mean(lasso[y == "yes"] >= threshold),
+            ppv = mean(y[lasso >= threshold] == "yes"),
+            panels_per_case = 1 / ppv)
+at_threshold
+
+# Coefficients of the final lasso model
+final_lasso <- fit_lasso(model_data)
+coef(final_lasso, s = "lambda.1se")
+
+# Apply to anemic patients who were never worked up
+not_worked_up <- phenotype |>
+  filter(!worked_up) |>
+  mutate(male = as.integer(gender == "M")) |>
+  select(subject_id, aiha_code, all_of(cbc_features), age, male) |>
+  drop_na() |>
+  mutate(score = pred_lasso(final_lasso, pick(all_of(predictors))),
+         recommend_panel = score >= threshold)
+
+not_worked_up |>
+  summarise(patients = n(),
+            recommended = sum(recommend_panel),
+            share_recommended = mean(recommend_panel),
+            aiha_code_patients = sum(aiha_code),
+            aiha_code_recommended = sum(aiha_code & recommend_panel)) |>
+  mutate(share_recommended = round(share_recommended, 3),
+         across(-share_recommended, suppress),
+         share_recommended = as.character(share_recommended)) |>
+  pivot_longer(everything(), names_to = "measure", values_to = "value")
+```
+
+### Alert rates
+
+-   A CDS alert is limited by how many patients it flags
+-   Threshold set by alert rate instead of sensitivity: top 5%, 10%, or 20% of cross-validated scores among worked-up patients
+-   Lift: PPV divided by the base rate of hemolysis among worked-up patients
+-   The same thresholds are then applied to untested patients
+
+```{r alert-rates}
+base_rate <- mean(cv_preds$y == "yes")
+
+alert_table <- map_dfr(c(0.05, 0.10, 0.20), function(p) {
+  cut <- quantile(cv_preds$lasso, 1 - p)
+  flagged <- cv_preds$lasso >= cut
+  flag_untested <- not_worked_up$score >= cut
+  tibble(
+    alert_rate        = p,
+    sensitivity       = mean(flagged[cv_preds$y == "yes"]),
+    ppv               = mean(cv_preds$y[flagged] == "yes"),
+    lift              = ppv / base_rate,
+    untested_share    = mean(flag_untested),
+    untested_flagged  = suppress(sum(flag_untested)),
+    aiha_code_flagged = suppress(sum(flag_untested & not_worked_up$aiha_code))
+  )
+})
+
+cat("Base rate of hemolysis among worked-up patients:", round(base_rate, 3), "\n")
+alert_table |> print(width = Inf)
+```
+
+### Stricter hemolysis label
+
+-   Main label: any 2 of 3 abnormal labs
+-   Problem: high LDH plus high indirect bilirubin can come from liver disease or tissue injury, without hemolysis
+-   Strict label: haptoglobin \<30 mg/dL plus high LDH or high indirect bilirubin
+-   Both labels compared on the same patients: worked up, with a haptoglobin result
+
+```{r strict-label}
+strict_data <- phenotype |>
+  filter(worked_up, !is.na(hapto)) |>
+  mutate(male   = as.integer(gender == "M"),
+         strict = hapto < 30 & (coalesce(ldh > 250, FALSE) | coalesce(ibili > 1.0, FALSE))) |>
+  select(subject_id, hemolysis, strict, all_of(cbc_features), age, male) |>
+  drop_na()
+
+strict_counts <- tibble(
+  label    = c("Main (2 of 3)", "Strict (low haptoglobin + 1)"),
+  patients = nrow(strict_data),
+  cases    = c(sum(strict_data$hemolysis), sum(strict_data$strict))
+)
+strict_counts |> mutate(cases = suppress(cases))
+
+# Cross-validated AUROC for one label on these patients
+cv_auroc <- function(label_col) {
+  strict_data |>
+    mutate(y = factor(.data[[label_col]], levels = c(FALSE, TRUE), labels = c("no", "yes"))) |>
+    cv_predict() |>
+    auroc_table()
+}
+
+strict_auc <- bind_rows(
+  cv_auroc("hemolysis") |> mutate(label = "Main (2 of 3)"),
+  cv_auroc("strict")    |> mutate(label = "Strict (low haptoglobin + 1)")
+) |> select(label, model, auroc, lower, upper)
+strict_auc
+```
+
+### Interpretation
+
+```{r interp-numbers}
+#| echo: false
+# Numbers quoted in the text below, pulled from the tables above
+pct <- function(x) paste0(round(100 * x, 1), "%")
+f3  <- function(x) sprintf("%.3f", x)
+
+n_cohort <- nrow(cohort)
+n_worked <- sum(phenotype$worked_up)
+n_hemo   <- sum(phenotype$hemolysis)
+n_aiha   <- sum(phenotype$aiha)
+
+am <- filter(auc_table, model == "lasso")
+af <- filter(auc_table, model == "rf")
+untested_share_90 <- mean(not_worked_up$recommend_panel)
+
+a10 <- filter(alert_table, alert_rate == 0.10)
+
+sm <- filter(strict_auc, label == "Main (2 of 3)", model == "lasso")
+ss <- filter(strict_auc, label == "Strict (low haptoglobin + 1)", model == "lasso")
+```
+
+Of `r format(n_cohort, big.mark = ",")` anemic adults, only `r suppress(n_worked)` (`r pct(n_worked / n_cohort)`) had a hemolysis workup. Of those, `r suppress(n_hemo)` met the definition of hemolysis, and `r suppress(n_aiha)` also had an AIHA code.
+
+The lasso and random forest performed about the same, with AUROCs of `r f3(am$auroc)` (95% CI `r f3(am$lower)` to `r f3(am$upper)`) and `r f3(af$auroc)` (`r f3(af$lower)` to `r f3(af$upper)`), so I prefer the simpler lasso. Higher RDW, MCH, and MCHC raised the predicted risk, while higher platelets and older age lowered it. This makes clinical sense, as RDW rises when the marrow releases young red cells, and MCHC can rise with spherocytes or cold agglutination. The lasso dropped MCV, likely because it overlaps with MCH. Average precision was `r f3(pr_table$average_precision[pr_table$model == "Lasso"])`, about twice the base rate of `r f3(base_rate)`.
+
+A threshold that catches 90% of cases would flag `r pct(untested_share_90)` of untested patients, which is too many for an alert. Alerting on the top 10% of scores was right `r pct(a10$ppv)` of the time and flagged only about `r pct(a10$untested_share)` of untested patients, but it caught only `r pct(a10$sensitivity)` of cases. The stricter definition gave a similar AUROC of `r f3(ss$auroc)` versus `r f3(sm$auroc)`, so the limit seems to be the CBC signal and not the label used.
+
+The alert finds hemolysis in general better than it finds AIHA. Of 73 untested patients with an AIHA code, the top 10% threshold flagged fewer than 10, while the 90% threshold flagged 44. Platelets may be part of the reason: lower platelets raised the predicted risk, but median platelets were 119 in hemolysis without an AIHA code and 218 in AIHA. Low platelets may point to other conditions, such as liver disease.
+
+The main limitation is selection: the model only learned from patients clinicians chose to test, so precision may be lower in untested patients. The hemolysis definition can also pick up liver disease. AIHA relies on diagnosis codes because MIMIC-IV has no DAT, and the data come from a single center.
+
+## Conclusion
+
+Hemolysis is rarely checked in anemic patients unless there is high suspicion, which can lead to delays in care and diagnosis. This offers an opportunity to develop clinical decision support by considering the natural history of these diseases and how they present phenotypically on more common labs. In this project, the CBC, age, and sex alone could partly tell which tested patients had hemolysis, with an AUROC of `r f3(am$auroc)` (@sec-results).
+
+As an alert, this would only work if the threshold is set by how many alerts clinicians can handle, such as the top 10% of scores. At that threshold, the alert was right `r pct(a10$ppv)` of the time in tested patients and caught `r pct(a10$sensitivity)` of cases. This would miss most cases, but those it catches could be worked up earlier. The next step would be to run the model silently and test a sample of patients who were never worked up, both flagged and not flagged. This would show how well it works in the patients the alert is meant for.
+
+Phenotyping and decision support also depend on each other. The phenotype decides what the alert learns, and once an alert is running, it changes who gets tested and therefore the phenotype itself.

@@ -1,19 +1,35 @@
-# BMIN5030 Final Project
+# Phenotyping Hemolytic Anemia to Drive the First Step of Workup
 
-This repository contains templates for the final written report and GitHub repository. Follow the instructions below to clone this repository, and then turn in your final project's code via a pull request to this repository.
+BMIN5030 (Data Science for Biomedical Informatics) final project, Aidan Petrovich.
 
-1. To start, **fork** this BMIN503_Final_Project repository.
-1. **Clone** the forked repository to your computer.
-1. Modify the files provided, add your own, and **commit** changes to complete your final project.
-1. **Push**/sync the changes up to your GitHub account.
-1. Create a **pull request** on this, the original BMIN503_Final_Project, repository to turn in your final project.
+## What the project does
 
+Autoimmune hemolytic anemia (AIHA) is often diagnosed late because the hemolysis workup (haptoglobin, LDH, indirect bilirubin, then a DAT) is only ordered when a clinician already suspects it. Using MIMIC-IV, this project:
 
-Follow the instructions [here][forking] if you are unsure what the above steps mean.
+1. Builds a computable phenotype for anemia, hemolysis, and AIHA from labs and ICD codes.
+2. Measures how often anemic adults are worked up for hemolysis.
+3. Trains a model (lasso logistic regression and random forest) that predicts hemolysis from the CBC, age, and sex, as a basis for a clinical decision support (CDS) alert recommending a hemolysis panel.
+4. Evaluates the model at alert-rate thresholds and with a stricter hemolysis label.
 
-DUE DATE FOR FINAL VERSION: 12/18/25 11:59PM EST. This is a hard deadline. Turn in whatever you have by this date.
+## Files
 
+| File | Contents |
+|---|---|
+| `final_project.qmd` | Quarto report: overview, introduction, methods, results, and all R code |
+| `final_project.html` | Rendered report, with all results and figures |
+| `data_science_project.Rproj` | RStudio Project for the repository |
+| `.gitignore` | Keeps R session files and MIMIC-IV data out of the repository |
+| `final_project_template.qmd` | Original course template, unchanged |
+| `README.md` | This file |
 
-<!-- Links -->
-[forking]: https://guides.github.com/activities/forking/
+## Data
 
+MIMIC-IV v3.1 (`hosp` module) from PhysioNet. The full release requires credentialed access and is not included in this repository. The analysis uses `patients`, `admissions`, `labevents`, `d_labitems`, `diagnoses_icd`, and `d_icd_diagnoses`.
+
+## Running the analysis
+
+1. Set `mimic_dir` in the setup chunk of `final_project.qmd` to the folder holding the MIMIC-IV `hosp` files (`*.csv.gz`).
+2. Install the R packages: `tidyverse`, `glmnet`, `ranger`, `pROC`, `rsample`.
+3. Render `final_project.qmd`. The first run reads `labevents` in chunks and caches the needed lab results as `labs_long.rds` next to the `hosp` folder.
+
+Counts between 1 and 9 are shown as "<10", per the PhysioNet data use agreement.
