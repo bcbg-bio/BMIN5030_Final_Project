@@ -1,0 +1,1564 @@
+---
+title: "Reanalysis of a genome-Wide CRISPR screen study to identify regulators of nonsense-mediated mRNA decay"
+subtitle: "BMIN5030 Final Project"
+author: "Meijie(Maggie) Pan"
+format: html
+editor: visual
+number-sections: true
+embed-resources: true
+---
+
+------------------------------------------------------------------------
+
+Use this template to complete your project throughout the course. Your Final Project presentation will be based on the contents of this document. Replace the title/name above and text below with your own, but keep the headers. Feel free to change the theme and other display settings, although this is not required.
+
+## Overview {#sec-overview}
+
+Nonsense mutations account for roughly 10% of reported gene lesions causing genetic disease; the premature termination codons they introduce can lead to truncated proteins and can also trigger nonsense-mediated mRNA decay (NMD) ([Mort et al., 2008](https://pubmed.ncbi.nlm.nih.gov/18454449/)).
+
+In this final project, I use raw sequencing data from [Zhu et al.’s published genome-wide CRISPR screen of NMD](https://doi.org/10.1016/j.celrep.2020.107895) (GEO: GSE144162), and I aim to 1.understand the screening analysis workflow and reassess reported hits 2.explore additional candidate targets 3.understand experimental design requirements by doing quality control and reanalyzing the data.
+
+James Dowling (my PI), who studies rare genetic muscle disorders, encouraged me to examine other potential targets, while Rachel Stine(my lab manager), whose work includes adipose metabolism and genomic analysis, suggested using the reanalysis to inform future screen design, including sequencing depth, cell numbers, and sgRNA coverage. [here is my github](https://github.com/meijiepan/BMIN5030_Final_Project).
+
+Give a brief a description of your project and its goal(s), what data you are using to complete it, and what two faculty/staff in different fields you have spoken to about your project with a brief summary of what you learned from each person. Include a link to your final project GitHub repository.
+
+## Introduction {#sec-introduction}
+
+A nonsense mutation can introduce a premature termination codon (PTC) (UAA, UAG, or UGA in mRNA) into a coding sequence. This can lead to two major consequences: at the protein level, nonsense mutation may produce a truncated protein that loses its normal function; at the mRNA level, it can trigger nonsense-mediated mRNA decay (NMD), which degrades the mutant mRNA and reduces its abundance. One well-characterized route to NMD occurs when a PTC lies more than approximately 50–55 nucleotides upstream of an exon–exon junction: an exon junction complex remains downstream of the PTC and helps activate UPF1-dependent mRNA degradation ([Singh et al., 2008](https://rnajournal.cshlp.org/content/14/3/563.full)). Understanding how NMD and PTC readthrough are regulated could therefore inform approaches to restoring functional protein production. And my Ph.D. project is about using CRISPR screening method with dual-fluorescence reporter to discover new genetic regulator for PTC readthrough and NMD inihibition. During my literature review, I found a paper, in which the authors also used a fluorescent reporter and a genome-wide CRISPR screen, [Zhu et al. (2020)](https://doi.org/10.1016/j.celrep.2020.107895) to identify new NMD regulators and they linked NMD regulation to lysosomal function, iron homeostasis, and the ribosome-recycling factor ABCE1. In this project, I reanalyze their raw sequencing data to assess screen quality and guide enrichment, examine whether the available data support additional candidate regulators, and draw lessons for designing future CRISPR screens.
+
+This project is interdisciplinary because it uses computational analysis to answer a biological question: which genes and pathways regulate NMD? After identifying candidate hits, the key challenge is to determine whether they point to a meaningful biological mechanism, as the original study did when it connected NMD to lysosomal function and iron homeostasis ([Zhu et al., 2020](https://doi.org/10.1016/j.celrep.2020.107895)). The analysis also draws on genomics and statistics: I will count sgRNAs from sequencing data, compare their abundance across samples, assess reproducibility, and examine whether candidate genes converge on particular pathways. My conversation with my PI, James Dowling encouraged me to investigate additional biologically relevant targets. And for another view, Rachel Stine suggested using the reanalysis to inform the design of my future CRISPR screens—for example, how many cells I would need to maintain sgRNA coverage before and after sorting, and how to set the fluorescence sorting gate to capture informative cells while retaining enough cells for reliable analysis. Also, after initial analysis, I talked with my collaborator (Ophir Shalem) about the guide coverage at different stages in this paper. This discussion helped me better understand the design requirements for my own experiments.
+
+Describe the problem addressed, its significance, and some background to motivate the problem. This should extend what is in the @sec-overview.
+
+Explain why your problem is interdisciplinary, what fields can contribute to its understanding, and incorporate background related to what you learned from meeting with faculty/staff.
+
+## Methods {#sec-methods}
+
+Describe the data used and general methodological approach used to address the problem described in the @sec-introduction. Subsequently, incorporate full R code necessary to retrieve and clean data, and perform analysis. Be sure to include a description of code so that others (including your future self) can understand what you are doing and why.
+
+The MAGeCK results used below were generated once in Step 4 and saved to `data/MAGeCK_hits/`; this chunk reloads them and rebuilds the candidate classification so that the document renders in order.
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+
+
+library(clusterProfiler)
+library(ReactomePA)
+library(org.Hs.eg.db)
+library(enrichplot)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(ggrepel)
+
+# MAGeCK gene-level results (produced in Step 4, files already in the repo)
+hits_231 <- read.delim("data/MAGeCK_hits/PTC231.gene_summary.txt", check.names = FALSE)
+hits_35  <- read.delim("data/MAGeCK_hits/PTC35.gene_summary.txt",  check.names = FALSE)
+
+# Candidate classification used from Step 5 onwards: FDR < 0.05 and LFC > 1
+candidate_table <- full_join(
+  hits_231 |> select(id, lfc_231 = `pos|lfc`, fdr_231 = `pos|fdr`),
+  hits_35  |> select(id, lfc_35  = `pos|lfc`, fdr_35  = `pos|fdr`),
+  by = "id"
+) |>
+  filter(id != "Non-Targeting-Control") |>
+  mutate(
+    hit_231 = fdr_231 < 0.05 & lfc_231 > 1,
+    hit_35  = fdr_35  < 0.05 & lfc_35  > 1,
+    group = case_when(
+      hit_231 & hit_35 ~ "Both",
+      hit_231          ~ "PTC231 only",
+      hit_35           ~ "PTC35 only",
+      TRUE             ~ "Neither"
+    )
+  ) |>
+  filter(group != "Neither") |>
+  select(id, group, lfc_231, fdr_231, lfc_35, fdr_35) |>
+  arrange(group, id)
+```
+
+### Step 1: Data acquisition and sample organization
+
+All the CRISRP-screening data is from the website [GEO accession GSE144162](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE144162) and the sequencing data is from [SRA BioProject PRJNA602918](https://www.ncbi.nlm.nih.gov/Traces/study/?acc=PRJNA602918&o=acc_s%3Aa). The dataset included PTC231 and PTC35 reporters, each with sorted and unsorted samples and two biological replicates, giving eight FASTQ files in total (SRR10959079–SRR10959086). I also downloaded the Brunello sgRNA reference library to identify guide sequences in the sequencing reads.
+
+```{r}
+label_map <- data.frame(
+  SRR = paste0("SRR109590", 79:86),
+  Sample = c(
+    "PTC231_sorted_rep1",
+    "PTC231_sorted_rep2",
+    "PTC35_sorted_rep1",
+    "PTC35_sorted_rep2",
+    "PTC231_unsorted_rep1",
+    "PTC231_unsorted_rep2",
+    "PTC35_unsorted_rep1",
+    "PTC35_unsorted_rep2"
+  )
+)
+
+label_map
+
+write.csv(
+  label_map,
+  "data/NMD_CRISPR_FASTQ_label_map.csv",
+  row.names = FALSE
+)
+```
+
+### Step 2: sgRNA identification and counting using MAGeCK
+
+I tested different MAGeCK versions and trimming settings.
+
+#### MAGeCK v2 and first try::
+
+To convert the FASTQ sequencing reads into sgRNA counts, I used MAGeCK to match guide sequences against the Brunello reference library. I initially performed the setup and pilot analysis in the terminal, using a Python virtual environment within the project folder.
+
+I first installed MAGeCK2 and checked that the program could run:
+
+``` bash
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip mageck2
+.venv/bin/python .venv/bin/mageck2 --help
+```
+
+I then used one sample, SRR10959079, for an initial pilot count. I did not specify a trimming length at this stage, allowing the program to examine possible positions of the sgRNA sequence within the reads.
+
+``` bash
+mkdir -p data/tmp
+
+.venv/bin/python .venv/bin/mageck2 count \
+  -l test/broadgpp-brunello-library-corrected.txt \
+  --fastq test/SRR10959079.fastq.gz \
+  --sample-label SRR10959079 \
+  --test-run \
+  -n data/tmp/SRR10959079_test
+```
+
+During the initial trimming exploration, 93,277 of 100,001 tested reads matched the Brunello library, giving a mapping rate of approximately 93.28% (Please check the result part for the screenshot of the log). This result indicates that using the automatical method in MAGeCKv2 might not be able to recover all the gRNA in the library, and I found that I couldn't do manually trimming length decision with MAGeCKv2, so I decided to change the version of MAGeCK I used.
+
+#### MAGeCK v1 with additional trimming length specified manually:
+
+I therefore switched to MAGeCK v0.5.9.5 and repeated the pilot count with additional trimming lengths specified manually.
+
+And here is my workflow:
+
+1\. Repeat the pilot count on one sample. I inspected the trimming results for SRR10959079 and included additional trimming lengths supported by matching reads. I repeated the pilot count to check how this affected the mapping rate.
+
+2\. Test all eight samples separately. I used a Python script to call mageck count --test-run for each FASTQ file without specifying trimming lengths, allowing me to inspect each sample’s trimming distribution.
+
+3\. Select trimming lengths for the full analysis. I reviewed the pilot logs and combined the selected trimming lengths across samples. The final set included lengths of 17–31 nucleotides.
+
+4\. Run the full count. I ran MAGeCK v0.5.9.5 in the terminal to process all eight FASTQ files, using trimming lengths of 17–31 nucleotides and the corresponding sample labels.
+
+5\. Save and inspect the outputs. MAGeCK generated a combined raw count table, a normalized count table, a count summary, and a log file. I then used these outputs for quality control and downstream analysis in R in step3.
+
+### Step 3: Quality control of the mapping from FASTQ to sgRNA library counts.
+
+I assessed sgRNA counting quality using the MAGeCK count summary. In R, I visualized the mapping percentage, mapped and unmapped read counts, and Gini index for each sample. I also assessed biological replicate consistency using scatter plots and Pearson correlations of log₂-transformed normalized sgRNA counts, with a pseudocount of 1 added before transformation. Replicate comparisons were performed separately for each reporter and sorting condition.
+
+Detailed code and results are in the 'section 4-result' part.
+
+### Step 4: Hit identification
+
+MAGeCK is a tool that has been largely used in the hits identification process of CRISPR-screening, as it has a way of identifying hits/excluding FDR(false discovery rate). Therefore, I decided to use MAGeCK to define the hits.
+
+```{r}
+#| eval: false
+dir.create("data/MAGeCK_hits", showWarnings = FALSE)
+
+# Here I am comparing PTC231 sorted versus unsorted. And I used both replicates. (n = 2)
+status231 <- system2(
+  "tools/mageck",
+  args = c(
+    "test",
+    "-k", "data/FASTQ_sgRNA_Count/full/NMD_screen.count.txt",
+    "-t", "PTC231_sorted_rep1,PTC231_sorted_rep2",
+    "-c", "PTC231_unsorted_rep1,PTC231_unsorted_rep2",
+    "--sort-criteria", "pos",
+    "-n", "data/MAGeCK_hits/PTC231"
+  )
+)
+# Here if it finished running succesfully, I would get an output of zero.
+status231
+
+# Here I am comparing PTC35 sorted versus unsorted. And I used both replicates. (n = 2)
+status35 <- system2(
+  "tools/mageck",
+  args = c(
+    "test",
+    "-k", "data/FASTQ_sgRNA_Count/full/NMD_screen.count.txt",
+    "-t", "PTC35_sorted_rep1,PTC35_sorted_rep2",
+    "-c", "PTC35_unsorted_rep1,PTC35_unsorted_rep2",
+    "--sort-criteria", "pos",
+    "-n", "data/MAGeCK_hits/PTC35"
+  )
+)
+
+# Here if it finished running succesfully, I would get an output of zero.
+status35
+
+
+```
+
+### Step 5: Visualization of hit identification results
+
+#### !!!! Important part I did differently from the original paper:
+
+Unlike the original study, which used P-value thresholds to select reporter-specific hits, I defined candidate hits using a positive-selection FDR below 0.05 and a log₂ fold change above 1. These criteria account for multiple testing while also requiring a minimum enrichment effect size. This represents an alternative candidate-selection strategy rather than an exact reproduction of the original thresholds.
+
+As I just mentioned above, I defined candidate hits by using positive-selection FDR \< 0.05 and gene-level log2 fold change \> 1. Candidates were classified as meeting these thresholds in both reporters, PTC231 only, or PTC35 only. These categories describe threshold-based membership and do not constitute a formal test of differences between reporters.
+
+I generated three plots: one positive-enrichment plot for each reporter and one scatter plot comparing gene-level log2 fold changes between reporters. The enrichment plots displayed log2 fold change against −log10(FDR), with point color indicating the number of sgRNAs within the positive-selection α-RRA cutoff. Selected top-ranked genes were labeled. The comparison plot included genes meeting the candidate criteria in at least one reporter.
+
+Two downstream summary tables were prepared: a combined candidate-classification table containing results from both reporters, and a table examining seven representative genes investigated in the original paper [Zhu et al, 2020](https://doi.org/10.1016/j.celrep.2020.107895). An additional TFRC-specific lookup displayed its ranking and enrichment statistics in the complete PTC231 results. For this part, the codes and results are in section 4-results part.
+
+### Step 6: GO and Reactome analysis.
+
+I aimed to compare GO and Reactome enrichment among PTC231-only hits, all PTC231 hits, and PTC35-only hits to understand how the control reporter affects the biological interpretation of the screen. For PTC231-only hits, I aimed to identify processes enriched after excluding candidates shared with PTC35, which may help prioritize NMD-related mechanisms. I then compared these results with those from all PTC231 hits to see whether retaining the shared candidates substantially changes the enriched processes. Analyzing PTC35-only hits allowed me to explore mechanisms that increase fluorescence in the NMD-insensitive reporter. This comparison is also relevant to my own experimental design. My collaborator(Ophir Shalem) suggested focusing on my primary reporter rather than performing an additional control-reporter screen, because the reporters behave differently and selecting the brightest 0.5% from each may not represent equivalent biological changes. I therefore examined how many candidates would be excluded by control-based filtering, which biological processes those candidates represent, and whether their exclusion meaningfully changes the enrichment results. These findings may help me judge the value of an additional reporter screen for my own project.
+
+```{r}
+library(clusterProfiler)
+library(ReactomePA)
+library(org.Hs.eg.db)
+library(enrichplot)
+
+# First I prepared three candidate genesets I mentioned above.
+gene_sets <- list(
+  PTC35_only = candidate_table$id[
+    candidate_table$group == "PTC35 only"
+  ],
+  PTC231_only = candidate_table$id[
+    candidate_table$group == "PTC231 only"
+  ],
+  PTC231_all = candidate_table$id[
+    candidate_table$group %in% c("PTC231 only", "Both")
+  ]
+)
+
+# Shared background: genes tested in both screens
+background_genes <- intersect(hits_231$id, hits_35$id)
+background_genes <- setdiff(
+  background_genes,
+  "Non-Targeting-Control"
+)
+
+# Map current gene symbols to Entrez IDs for Reactome.
+id_map <- AnnotationDbi::mapIds(
+  org.Hs.eg.db,
+  keys = background_genes,
+  column = "ENTREZID",
+  keytype = "SYMBOL",
+  multiVals = "asNA"
+)
+
+missing_symbols <- names(id_map)[is.na(id_map)]
+
+if (length(missing_symbols) > 0) {
+  id_map[missing_symbols] <- AnnotationDbi::mapIds(
+    org.Hs.eg.db,
+    keys = missing_symbols,
+    column = "ENTREZID",
+    keytype = "ALIAS",
+    multiVals = "asNA"
+  )
+}
+
+# Here is the background and candidate sets.
+background_ids <- unique(na.omit(unname(id_map)))
+
+gene_sets_ids <- lapply(
+  gene_sets,
+  function(x) unique(na.omit(unname(id_map[x])))
+)
+
+# Check how many genes remain after mapping and display the candidate symbols that remains unmapped.
+data.frame(
+  group = names(gene_sets),
+  original_genes = lengths(gene_sets),
+  mapped_ids = lengths(gene_sets_ids)
+)
+
+lapply(
+  gene_sets,
+  function(x) x[is.na(id_map[x])]
+)
+
+# GO enrichment analysis
+go_results <- lapply(
+  gene_sets_ids,
+  function(x) enrichGO(
+    gene = x,
+    universe = background_ids,
+    OrgDb = org.Hs.eg.db,
+    keyType = "ENTREZID",
+    ont = "BP",
+    pAdjustMethod = "BH",
+    pvalueCutoff = 0.05,
+    qvalueCutoff = 1,
+    minGSSize = 10,
+    maxGSSize = 500,
+    readable = TRUE
+  )
+)
+
+# Reactome pathway enrichment
+reactome_results <- lapply(
+  gene_sets_ids,
+  function(x) enrichPathway(
+    gene = x,
+    universe = background_ids,
+    organism = "human",
+    pAdjustMethod = "BH",
+    pvalueCutoff = 0.05,
+    qvalueCutoff = 1,
+    minGSSize = 10,
+    maxGSSize = 500,
+    readable = TRUE
+  )
+)
+
+sapply(go_results, function(x) nrow(as.data.frame(x)))
+
+sapply(reactome_results, function(x) nrow(as.data.frame(x)))
+
+```
+
+The codes for charts and figures are in the results part.
+
+### Step 7: GSEA analysis
+
+I performed GSEA separately for PTC231 and PTC35 using genes with valid Entrez ID mappings and finite gene-level log₂ fold changes. Genes were ranked by log₂ fold change in descending order, without applying the hit-selection thresholds. I used `gseGO()` to test GO Biological Process gene sets and considered BH-adjusted P values below 0.05 significant.
+
+#### PTC231 part
+
+```{r}
+# Here I rank all PTC231 genes by log2 fold change.
+rank_data <- read.delim(
+  "data/MAGeCK_hits/PTC231.gene_summary.txt",
+  check.names = FALSE
+) |>
+  mutate(entrez = unname(id_map[id])) |>
+  filter(!is.na(entrez), is.finite(`pos|lfc`)) |>
+  group_by(entrez) |>
+  summarise(lfc = median(`pos|lfc`), .groups = "drop") |>
+  arrange(desc(lfc))
+
+gene_list <- setNames(rank_data$lfc, rank_data$entrez)
+
+# Here I run GO GSEA and display significant results.
+set.seed(123)
+
+gsea_go_231 <- gseGO(
+  geneList = gene_list,
+  OrgDb = org.Hs.eg.db,
+  keyType = "ENTREZID",
+  ont = "BP",
+  minGSSize = 10,
+  maxGSSize = 500,
+  pvalueCutoff = 1,
+  pAdjustMethod = "BH",
+  eps = 0,
+  verbose = FALSE
+)
+
+gsea_go_231_table <- as.data.frame(gsea_go_231) |>
+  arrange(p.adjust)
+
+gsea_go_231_table |>
+  dplyr::filter(p.adjust < 0.05) |>
+  dplyr::select(ID, Description, setSize, NES, p.adjust) |>
+  head(20)
+```
+
+#### PTC35 part
+
+```{r}
+# Here I rank all PTC35 genes by log2 fold change.
+rank_data_35 <- read.delim(
+  "data/MAGeCK_hits/PTC35.gene_summary.txt",
+  check.names = FALSE
+) |>
+  mutate(entrez = unname(id_map[id])) |>
+  filter(!is.na(entrez), is.finite(`pos|lfc`)) |>
+  group_by(entrez) |>
+  summarise(lfc = median(`pos|lfc`), .groups = "drop") |>
+  arrange(desc(lfc))
+
+gene_list_35 <- setNames(rank_data_35$lfc, rank_data_35$entrez)
+
+# Here I run GO GSEA and display significant results.
+set.seed(123)
+
+gsea_go_35 <- gseGO(
+  geneList = gene_list_35,
+  OrgDb = org.Hs.eg.db,
+  keyType = "ENTREZID",
+  ont = "BP",
+  minGSSize = 10,
+  maxGSSize = 500,
+  pvalueCutoff = 1,
+  pAdjustMethod = "BH",
+  eps = 0,
+  verbose = FALSE
+)
+
+gsea_go_35_table <- as.data.frame(gsea_go_35) |>
+  arrange(p.adjust)
+
+gsea_go_35_table |>
+  dplyr::filter(p.adjust < 0.05) |>
+  dplyr::select(ID, Description, setSize, NES, p.adjust) |>
+  head(20)
+```
+
+### Step 8: GSEA analysis and Fisher's exact test for Iron-sulfur cluster assembly
+
+After examining the overall GSEA results, I want to focus on iron–sulfur cluster assembly, a pathway highlighted in the original paper. I plotted GSEA enrichment curves for this pathway in both PTC231 and PTC35 to compare its enrichment patterns between the two screens. I also used Fisher’s exact test (what we learned in class), as a complementary analysis to assess whether iron–sulfur cluster assembly genes were overrepresented among the hits from each reporter.
+
+The detailed code and corresponding outputs are presented in the Results section.
+
+## Results {#sec-results}
+
+Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
+
+### Step 1: Data acquisition and sample organization
+
+Eight FASTQ files (SRR10959079–SRR10959086) and the Brunello sgRNA reference library were obtained and stored in data/raw/. The sample information, including reporter, sorting condition, and biological replicate, was recorded in data/NMD_CRISPR_FASTQ_label_map.csv.
+
+### Step 2: sgRNA identification and counting using MAGeCK
+
+#### MAGeCK v2 and first try:
+
+![Initial MAGeCK2 trimming exploration: 93,277 of 100,001 tested reads matched the Brunello library (93.28%).](figures/mageck2_initial_test.png){width="100%"} So as I mentioned in the method part, this result indicate that using the automatical method in MAGeCKv2 couldn't recover all the gRNA in the library, and I found that I couldn't do manually trimming length decision with MAGeCKv2, so I decided to change the version of MAGeCK I used.
+
+#### MAGeCK v0.5.9.5 and test run in python:
+
+The Python script used for the pilot runs is shown below:
+
+``` python
+from pathlib import Path
+import os
+import subprocess
+
+# Project root: save this script in the BMIN5030_Final_Project folder
+project = Path(__file__).resolve().parent
+
+# Python in the project environment and the MAGeCK program used in the previous test
+python = project / ".venv/bin/python"
+mageck_source = Path("/tmp/mageck-original/liulab-mageck-c491c3874dca")
+mageck = mageck_source / "bin/mageck"
+
+# sgRNA library and folder containing the FASTQ files
+library = project / "data/raw/broadgpp-brunello-library-corrected.txt"
+raw_folder = project / "data/raw"
+
+# All test-run outputs will be saved here
+output_folder = project / "data/FASTQ_sgRNA_Count/test"
+
+# MAGeCK sample labels and their corresponding FASTQ run IDs
+samples = [
+    ("PTC231_sorted_rep1", "SRR10959079"),
+    ("PTC231_sorted_rep2", "SRR10959080"),
+    ("PTC35_sorted_rep1", "SRR10959081"),
+    ("PTC35_sorted_rep2", "SRR10959082"),
+    ("PTC231_unsorted_rep1", "SRR10959083"),
+    ("PTC231_unsorted_rep2", "SRR10959084"),
+    ("PTC35_unsorted_rep1", "SRR10959085"),
+    ("PTC35_unsorted_rep2", "SRR10959086"),
+]
+
+# Check that Python, MAGeCK, the library, and all FASTQ files exist
+required_files = [python, mageck, library]
+
+for label, sra_id in samples:
+    fastq = raw_folder / f"{sra_id}.fastq.gz"
+    required_files.append(fastq)
+
+missing_files = [str(path) for path in required_files if not path.exists()]
+
+# Stop before running if any required file is missing
+if missing_files:
+    print("The following files could not be found. Please check their locations:")
+    for path in missing_files:
+        print(f"  {path}")
+    raise SystemExit(1)
+
+# Set the Python module path required by MAGeCK
+environment = os.environ.copy()
+previous_pythonpath = environment.get("PYTHONPATH", "")
+environment["PYTHONPATH"] = str(mageck_source)
+
+# Preserve any existing PYTHONPATH
+if previous_pythonpath:
+    environment["PYTHONPATH"] += os.pathsep + previous_pythonpath
+
+# Create the test output folder if it does not already exist
+output_folder.mkdir(parents=True, exist_ok=True)
+
+# Run a test count for each FASTQ file
+for label, sra_id in samples:
+    fastq = raw_folder / f"{sra_id}.fastq.gz"
+
+    # Give each sample a unique output prefix to avoid overwriting results
+    output_prefix = output_folder / f"{label}_test"
+
+    # Build the MAGeCK count command
+    command = [
+        str(python),
+        str(mageck),
+        "count",
+        "-l", str(library),
+        "--fastq", str(fastq),
+        "--sample-label", label,
+        "--test-run",
+        "-n", str(output_prefix),
+    ]
+
+    print(f"\nStarting test run: {label} ({sra_id})")
+    print("No trim position is specified; MAGeCK will detect it for this FASTQ.")
+
+    # Run MAGeCK for this sample; stop and show the error if it fails
+    subprocess.run(
+        command,
+        cwd=project,
+        env=environment,
+        check=True,
+    )
+
+print("\nTest runs for all eight FASTQ files are complete.")
+```
+
+Pilot runs were completed for all eight samples, with outputs saved in data/FASTQ_sgRNA_Count/test/. I inspected the trimming distributions in the log files to select trimming lengths for the full count.
+
+For the full count, I manually specified 5′ trimming lengths of 17–31 nucleotides based on the pilot-run results.
+
+#### MAGeCK v0.5.9.5 and full-count-run in my terminal:
+
+The commands below are shown as they were run in my terminal.
+
+``` bash
+#mageck-full-read
+mkdir -p data/FASTQ_sgRNA_Count/full
+PYTHONPATH=/tmp/mageck-original/liulab-mageck-c491c3874dca .venv/bin/python /tmp/mageck-original/liulab-mageck-c491c3874dca/bin/mageck count \
+  -l data/raw/broadgpp-brunello-library-corrected.txt \
+  -n data/FASTQ_sgRNA_Count/full/NMD_screen \
+  --sample-label PTC231_sorted_rep1,PTC231_sorted_rep2,PTC35_sorted_rep1,PTC35_sorted_rep2,PTC231_unsorted_rep1,PTC231_unsorted_rep2,PTC35_unsorted_rep1,PTC35_unsorted_rep2 \
+  --fastq data/raw/SRR10959079.fastq.gz data/raw/SRR10959080.fastq.gz data/raw/SRR10959081.fastq.gz data/raw/SRR10959082.fastq.gz data/raw/SRR10959083.fastq.gz data/raw/SRR10959084.fastq.gz data/raw/SRR10959085.fastq.gz data/raw/SRR10959086.fastq.gz \
+  --trim-5 17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+```
+
+The full-count outputs were saved in data/FASTQ_sgRNA_Count/full/, including the combined raw count table (NMD_screen.count.txt), normalized count table (NMD_screen.count_normalized.txt), count summary (NMD_screen.countsummary.txt), and log file (NMD_screen.log).
+
+### Step 3: Quality control of the mapping from FASTQ to gRNA library counts.
+
+Atfer generating the sgRNA count tables, I first want to visualize the data (see the table and the figure).
+
+#### Quality control 1: Mapped percentage; mapped and unmapped reads (number); GiniIndex.
+
+```{r}
+count_summary <- read.delim(
+  "data/FASTQ_sgRNA_Count/full/NMD_screen.countsummary.txt",
+)
+
+count_summary
+
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+
+#get the data for mapping (mapping percentage, am I losing a lot of the sgRNA during the process?)
+
+plot_data <- count_summary |>
+  mutate(
+    construct = if_else(grepl("^PTC231", Label), "PTC231", "PTC35"),
+    condition = if_else(grepl("_unsorted_", Label), "Unsorted", "Sorted"),
+    replicate = if_else(grepl("rep1", Label), "Rep 1", "Rep 2"),
+    mapped_percent = Percentage * 100,
+    construct = factor(construct, levels = c("PTC231", "PTC35")),
+    condition = factor(condition, levels = c("Sorted", "Unsorted"))
+  )
+
+bar_data <- plot_data |>
+  group_by(construct, condition) |>
+  summarise(mean_percent = mean(mapped_percent), .groups = "drop")
+
+ggplot() +
+  geom_col(
+    data = bar_data,
+    aes(x = condition, y = mean_percent),
+    fill = "grey80",
+    width = 0.65
+  ) +
+  geom_point(
+    data = plot_data,
+    aes(x = condition, y = mapped_percent, color = replicate),
+    position = position_jitter(width = 0.06, height = 0),
+    size = 3
+  ) +
+  facet_wrap(~ construct, nrow = 1) +
+  scale_y_continuous(
+    name = "Mapped reads (%)",
+    limits = c(0, 100)
+  ) +
+  labs(
+    x = NULL,
+    color = "Replicate",
+    title = "sgRNA read mapping percentage"
+  ) +
+  theme_classic()+
+  geom_hline(yintercept = 90, linetype = "dashed", color = "black") +
+  theme(plot.title = element_text(hjust = 0.5))
+
+#Then I want to show the number of the mapped and unmapped reads.
+label_data <- count_summary |>
+  mutate(
+    construct = if_else(grepl("^PTC231", Label), "PTC231", "PTC35"),
+    condition = if_else(grepl("_unsorted_", Label), "Unsorted", "Sorted"),
+    replicate = if_else(grepl("rep1", Label), "Rep 1", "Rep 2"),
+    Unmapped = Reads - Mapped,
+    sample = paste(condition, replicate),
+    sample = factor(
+      sample,
+      levels = c("Sorted Rep 1", "Sorted Rep 2",
+                 "Unsorted Rep 1", "Unsorted Rep 2")
+    ),
+    mapped_percent = Mapped / Reads * 100,
+    unmapped_percent = Unmapped / Reads * 100
+  )
+
+stack_data <- label_data |>
+  pivot_longer(
+    cols = c(Mapped, Unmapped),
+    names_to = "read_type",
+    values_to = "reads"
+  ) |>
+  mutate(read_type = factor(read_type, levels = c("Unmapped", "Mapped")))
+
+ggplot(stack_data, aes(x = sample, y = reads, fill = read_type)) +
+  geom_col() +
+
+  geom_text(
+    data = label_data,
+    aes(x = sample, y = Mapped / 2, label = sprintf("%.1f%%", mapped_percent)),
+    inherit.aes = FALSE,
+    color = "white",
+    size = 3
+  ) +
+
+  geom_text(
+    data = label_data,
+    aes(x = sample, y = Reads, label = sprintf("%.1f%%", unmapped_percent)),
+    inherit.aes = FALSE,
+    vjust = -0.4,
+    size = 3
+  ) +
+
+  facet_wrap(~ construct, nrow = 1) +
+  scale_fill_manual(
+    breaks = c("Mapped", "Unmapped"),
+    values = c("Mapped" = "#2878B5", "Unmapped" = "#A9CBE2")
+  ) +
+  scale_y_continuous(
+    name = "Sequencing reads",
+    labels = scales::label_number(scale = 1e-6, suffix = "M"),
+    expand = expansion(mult = c(0, 0.12))
+  ) +
+  labs(
+    x = NULL,
+    fill = NULL,
+    title = "Mapped and unmapped reads per sample"
+  ) +
+  theme_classic() +
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+
+#Then get the plot for GiniIndex, GiniIndex is a factor that could tell you if you have good sgRNA reading. This is from paper:
+# It is perfectly normal for later time points in positive selection experiments to have higher Gini index since a few surviving clones (a few sgRNA with extreme high counts) could dominate the final pool while most of the other cells die (more sgRNAs with zero-count).
+#For unsorted they are all below 0.1, for sorted below 0.2. Good quality.
+
+gini_data <- count_summary |>
+  mutate(
+    construct = if_else(grepl("^PTC231", Label), "PTC231", "PTC35"),
+    condition = if_else(grepl("_unsorted_", Label), "Unsorted", "Sorted"),
+    replicate = if_else(grepl("rep1", Label), "Rep 1", "Rep 2"),
+    group = case_when(
+      construct == "PTC231" & condition == "Sorted"   ~ "231 Sorted",
+      construct == "PTC231" & condition == "Unsorted" ~ "231 Unsorted",
+      construct == "PTC35"  & condition == "Sorted"   ~ "35 Sorted",
+      construct == "PTC35"  & condition == "Unsorted" ~ "35 Unsorted"
+    ),
+    group = factor(
+      group,
+      levels = c("231 Sorted", "231 Unsorted", "35 Sorted", "35 Unsorted")
+    )
+  )
+
+ggplot(gini_data, aes(x = group, y = GiniIndex, color = replicate)) +
+  geom_hline(yintercept = 0.2, linetype = "dashed", color = "black") +
+  geom_hline(yintercept = 0.1, linetype = "dashed", color = "blue") +
+  geom_point(
+    position = position_jitter(width = 0.08, height = 0),
+    size = 3
+  ) +
+  scale_y_continuous(name = "Gini index", limits = c(0, 0.22)) +
+  labs(
+    x = NULL,
+    color = "Replicate",
+    title = "sgRNA read-count evenness"
+  ) +
+  theme_classic() +
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    axis.text.x = element_text(angle = 25, hjust = 1)
+  )
+
+```
+
+From here, we can see that mapping rates were similar across sorted and unsorted samples, at approximately 93%, indicating that most sequencing reads could be assigned to the reference sgRNA library. And the 'zerocount' reads are all very low among different groups, even in the sorted groups. I am pretty surprised with this results, as the author only sorted for top 0.5% of the cells, so I original expected in the sorted group, maybe I would only get half/or even less of the sgRNA library back, as they only sorted for the top 0.5% cells. And I go back to the original paper, the original study reported using at least 200,000 sorted cells for genomic DNA extraction. Dividing this reported minimum by the 77,441 guides in the reference library gives a nominal post-sorting coverage of approximately 2.6 cells per guide across the full library.
+
+When a limited number of sorted cells contains a broad range of guides, many guides may be represented by only a few independent cells. Their measured abundance can therefore be more sensitive to random sampling variation, potentially reducing the precision of enrichment estimates and consistency between replicates. My concern is therefore whether the sorted population contained enough cells to quantify guide enrichment reliably, rather than simply whether the guides could still be detected.
+
+So based on this, I talked with my collaborator, Ophir Shalem, he recommended aiming for approximately 1,000-fold cellular coverage after sorting. This reanalysis helped me better understand CRISPR screen design and plan my own experiments. Therefore, I think by analyzing other people's data, I got better understanding of this kind of study and design better experiment for myself.
+
+#### Quality control 2: Is the biological replicates good or consistent enough?
+
+```{r}
+counts <- read.delim(
+  "data/FASTQ_sgRNA_Count/full/NMD_screen.count_normalized.txt",
+  check.names = FALSE
+)
+
+names(counts)
+head(counts)
+
+make_pair <- function(data, sample1, sample2, group_name) {
+  data.frame(
+    group = group_name,
+    rep1 = log2(data[[sample1]] + 1),
+    rep2 = log2(data[[sample2]] + 1)
+  )
+}
+
+pairs <- bind_rows(
+  make_pair(counts, "PTC231_sorted_rep1",
+            "PTC231_sorted_rep2", "PTC231 Sorted"),
+  make_pair(counts, "PTC231_unsorted_rep1",
+            "PTC231_unsorted_rep2", "PTC231 Unsorted"),
+  make_pair(counts, "PTC35_sorted_rep1",
+            "PTC35_sorted_rep2", "PTC35 Sorted"),
+  make_pair(counts, "PTC35_unsorted_rep1",
+            "PTC35_unsorted_rep2", "PTC35 Unsorted")
+)
+
+cor_data <- pairs |>
+  group_by(group) |>
+  summarise(
+    correlation = cor(rep1, rep2, method = "pearson"),
+    .groups = "drop"
+  ) |>
+  mutate(label = paste0("Pearson r = ", round(correlation, 3)))
+
+ggplot(pairs, aes(x = rep1, y = rep2)) +
+  geom_point(alpha = 0.2, size = 0.7) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_text(
+    data = cor_data,
+    aes(x = -Inf, y = Inf, label = label),
+    inherit.aes = FALSE,
+    hjust = -0.1,
+    vjust = 1.2
+  ) +
+  facet_wrap(~ group, ncol = 2) +
+  labs(
+    x = "Replicate 1: log2(normalized count + 1)",
+    y = "Replicate 2: log2(normalized count + 1)",
+    title = "Biological replicate correlation"
+  ) +
+  theme_classic() +
+  theme(plot.title = element_text(hjust = 0.5))
+```
+
+Sorted samples showed lower correlations between biological replicates than unsorted samples. This may partly reflect changes in guide abundance following selection of the brightest 0.5% of cells, together with increased sampling variability caused by the smaller sorted population. Unsorted samples retained the broader, unselected cell population and showed much higher replicate consistency.
+
+### Step 4: Hit identification
+
+```{r}
+# Check the results
+hits_231 <- read.delim(
+  "data/MAGeCK_hits/PTC231.gene_summary.txt",
+  check.names = FALSE
+)
+
+hits_35 <- read.delim(
+  "data/MAGeCK_hits/PTC35.gene_summary.txt",
+  check.names = FALSE
+)
+
+head(hits_231)
+head(hits_35)
+```
+
+About this result:
+
+ID: Gene ID
+
+Num: the number of sgRNAs targeting that gene included in the analysis (usually 4 as the setting of our library)
+
+The pos\| and neg\| columns report evidence for sgRNA enrichment and depletion, respectively, in sorted cells relative to unsorted cells.
+
+Here, I only focus on positive enrichment to identify candidate genes whose disruption increases reporter fluorescence; negative-selection results are not considered for hit selection. Under the default gene-LFC calculation, pos\|lfc and neg\|lfc report the same gene-level log2 fold change, while the other statistics are calculated separately for each direction.
+
+Then each parameter in 'positive':
+
+pos\|score: The α-RRA score, which combines the rankings of sgRNAs targeting the same gene. Smaller scores indicate stronger evidence that these sgRNAs are concentrated near the top of the enrichment ranking.
+
+pos\|p-value: The permutation-based P value for gene-level enrichment.
+
+pos\|fdr: The multiple-testing-adjusted value used to control the false discovery rate when selecting enriched genes.
+
+pos\|rank: The gene’s position in the positive-enrichment ranking, with 1 indicating the highest rank.
+
+pos\|goodsgrna: The number of sgRNAs targeting the gene that fall within the α-RRA ranking cutoff for positive enrichment. BUT!!!!!!!!! This is not the number of sgRNAs passing an FDR threshold of 0.05.
+
+pos\|lfc: The gene-level log2 fold change, calculated here as the median of its sgRNA-level log2 fold changes. Positive values indicate higher normalized sgRNA abundance in sorted cells.
+
+### Step 5: Visualization of hit identification results
+
+For each reporter, I visualized gene-level enrichment using log2 fold change (LFC) on the x-axis and −log10 of the positive-selection FDR-adjusted P value on the y-axis. These axes describe enrichment magnitude and statistical evidence, respectively. The FDR-adjusted values are calculated from permutation-based gene-level P values, which assess the α-RRA scores against a randomized reference distribution.
+
+Point color indicates pos\|goodsgrna, the number of sgRNAs targeting each gene that fall within the positive-selection α-RRA ranking cutoff. For genes with four sgRNAs, this count ranges from zero to four. This color scale provides supplementary information about guide-level support.
+
+```{r}
+#install.packages("ggrepel")
+library(ggrepel)
+library(dplyr)
+library(ggplot2)
+
+#First I need to prepare plotting data and exclude the non-targeting control group
+plot_231 <- hits_231 |>
+  filter(id != "Non-Targeting-Control") |>
+  mutate(logFDR = -log10(`pos|fdr`))
+
+# Then I start to label significant enriched genes among the top 10, and it need to has at least 3 guide.
+labels_231 <- plot_231 |>
+  filter(
+    `pos|fdr` < 0.05,
+    `pos|lfc` > 0,
+    `pos|goodsgrna` > 3,
+    `pos|rank` <= 8
+  )
+
+ggplot(plot_231, aes(x = `pos|lfc`, y = logFDR)) +
+  geom_point(
+    aes(color = `pos|goodsgrna`),
+    alpha = 0.7,
+    size = 2
+  ) +
+  geom_hline(
+    yintercept = -log10(0.05),
+    linetype = "dashed",
+    color = "grey40"
+  ) +
+  geom_vline(
+    xintercept = 1,
+    linetype = "dashed",
+    color = "grey40"
+  ) +
+  geom_text_repel(
+  data = labels_231,
+  aes(label = id),
+  color = "black",
+  size = 3,
+  max.overlaps = Inf,
+  min.segment.length = 0,
+  segment.color = "grey50",
+  arrow = grid::arrow(
+    length = grid::unit(0.1, "cm")
+  ),
+  seed = 123
+)  +
+  scale_color_gradientn(
+    colours = c("#D73027", "#FEE08B", "#1A9850"),
+    breaks = 0:4,
+    name = "sgRNAs within\nα-RRA cutoff"
+  ) +
+  labs(
+    title = "PTC231: positive enrichment",
+    x = "Gene-level log2 fold change",
+    y = expression(-log[10]("Positive-selection FDR"))
+  ) +
+  theme_classic() +
+  theme(plot.title = element_text(hjust = 0.5))
+
+candidates_231 <- plot_231 |>
+  filter(
+    `pos|fdr` < 0.05,
+    `pos|lfc` > 1
+  )
+
+nrow(candidates_231)
+```
+
+In the PTC231 screen, 86 candidate hits met the thresholds of FDR \< 0.05 and log2 fold change \> 1. CASC3, ORAOV1, NARFL, TAF6, SMG6, SMG1, ABCE1, and YAE1D1 were the eight highest-ranked genes for positive enrichment, all with an FDR-adjusted P value of 1.77 × 10⁻⁴, indicating strong statistical support for sgRNA enrichment in sorted cells relative to unsorted cells.
+
+Then I tried to get the hits in PTC35
+
+```{r}
+plot_35 <- hits_35 |>
+  filter(id != "Non-Targeting-Control") |>
+  mutate(logFDR = -log10(`pos|fdr`))
+
+labels_35 <- plot_35 |>
+  filter(
+    `pos|fdr` < 0.05,
+    `pos|lfc` > 0,
+    `pos|goodsgrna` > 3,
+    `pos|rank` <= 8
+  )
+
+ggplot(plot_35, aes(x = `pos|lfc`, y = logFDR)) +
+  geom_point(
+    aes(color = `pos|goodsgrna`),
+    alpha = 0.7,
+    size = 2
+  ) +
+  geom_hline(
+    yintercept = -log10(0.05),
+    linetype = "dashed",
+    color = "grey40"
+  ) +
+  geom_vline(
+    xintercept = 1,
+    linetype = "dashed",
+    color = "grey40"
+  ) +
+  geom_text_repel(
+    data = labels_35,
+    aes(label = id),
+    color = "black",
+    size = 3,
+    max.overlaps = Inf,
+    min.segment.length = 0,
+    segment.color = "grey50",
+    arrow = grid::arrow(
+      length = grid::unit(0.1, "cm")
+    ),
+    seed = 123
+  ) +
+  scale_color_gradientn(
+    colours = c("#D73027", "#FEE08B", "#1A9850"),
+    breaks = 0:4,
+    name = "sgRNAs within\nα-RRA cutoff"
+  ) +
+  labs(
+    title = "PTC35: positive enrichment",
+    x = "Gene-level log2 fold change",
+    y = expression(-log[10]("Positive-selection FDR"))
+  ) +
+  theme_classic() +
+  theme(plot.title = element_text(hjust = 0.5))
+
+candidates_35 <- plot_35 |>
+  filter(
+    `pos|fdr` < 0.05,
+    `pos|lfc` > 1
+  )
+
+nrow(candidates_35)
+```
+
+In the PTC35 screen, 43 candidate hits met the thresholds of FDR \< 0.05 and log2 fold change \> 1. TAF6, SNRPF, CREBBP, BRD4, SUPT16H, STRADA, PRKAR1A, and DNAJC17 were the eight highest-ranked genes for positive enrichment, all with an FDR-adjusted P value of 4.95 × 10⁻⁴, indicating strong statistical support for sgRNA enrichment in sorted cells relative to unsorted cells.
+
+Then I compared the hits in PTC231 and PTC35.
+
+```{r}
+comparison <- hits_231 |>
+  select(
+    id,
+    lfc_231 = `pos|lfc`,
+    fdr_231 = `pos|fdr`
+  ) |>
+  inner_join(
+    hits_35 |>
+      select(
+        id,
+        lfc_35 = `pos|lfc`,
+        fdr_35 = `pos|fdr`
+      ),
+    by = "id"
+  ) |>
+  filter(id != "Non-Targeting-Control") |>
+  mutate(
+    hit_231 = fdr_231 < 0.05 & lfc_231 > 1,
+    hit_35 = fdr_35 < 0.05 & lfc_35 > 1,
+    group = case_when(
+      hit_231 & hit_35 ~ "Both",
+      hit_231 ~ "PTC231 only",
+      hit_35 ~ "PTC35 only",
+      TRUE ~ "Neither"
+    )
+  ) |>
+  filter(hit_231 | hit_35)
+
+# Then I want to compare enrichment magnitude.
+ggplot(comparison, aes(x = lfc_231, y = lfc_35, color = group)) +
+  geom_point(size = 2.5, alpha = 0.8) +
+  geom_vline(
+    xintercept = 1,
+    linetype = "dashed",
+    color = "grey60"
+  ) +
+  geom_hline(
+    yintercept = 1,
+    linetype = "dashed",
+    color = "grey60"
+  ) +
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    linetype = "dotted",
+    color = "grey40"
+  ) +
+  scale_color_manual(
+    values = c(
+      "PTC231 only" = "#D55E00",
+      "PTC35 only" = "#0072B2",
+      "Both" = "#993399"
+    )
+  ) +
+  coord_equal() +
+  labs(
+    title = "Comparison of candidate enrichment",
+    x = "PTC231 log2 fold change",
+    y = "PTC35 log2 fold change",
+    color = "Candidate group"
+  ) +
+  theme_classic() +
+  theme(plot.title = element_text(hjust = 0.5))
+
+#Also, I wannt to organize the  comparison table
+candidate_table <- comparison |>
+  select(
+    id,
+    group,
+    lfc_231,
+    fdr_231,
+    lfc_35,
+    fdr_35
+  ) |>
+  arrange(group, id)
+
+candidate_table
+
+candidate_table |>
+  count(group)
+
+write.csv(
+  candidate_table,
+  "data/MAGeCK_hits/candidate_comparison.csv",
+  row.names = FALSE
+)
+```
+
+Of the candidate hits, 19 were shared between the reporters, 67 were detected only in PTC231, and 24 were detected only in PTC35.
+
+```{r}
+#Also, in the NMD paper, they have some hits they identified, I want to check if those are also in our hits.
+paper_genes <- c(
+  "ABCE1", "ATP6V0C", "TFRC", "HSCB",
+  "NARFL", "YAE1D1", "ORAOV1"
+)
+
+paper_check <- tibble(id = paper_genes) |>
+  left_join(
+    hits_231 |>
+      select(
+        id,
+        lfc_231 = `pos|lfc`,
+        fdr_231 = `pos|fdr`
+      ),
+    by = "id"
+  ) |>
+  left_join(
+    hits_35 |>
+      select(
+        id,
+        lfc_35 = `pos|lfc`,
+        fdr_35 = `pos|fdr`
+      ),
+    by = "id"
+  ) |>
+  mutate(
+    hit_231 = fdr_231 < 0.05 & lfc_231 > 1,
+    hit_35 = fdr_35 < 0.05 & lfc_35 > 1,
+    group = case_when(
+      is.na(hit_231) | is.na(hit_35) ~ "Not found in results",
+      hit_231 & hit_35 ~ "Both",
+      hit_231 ~ "PTC231 only",
+      hit_35 ~ "PTC35 only",
+      TRUE ~ "Neither"
+    )
+  )
+
+paper_check
+```
+
+```{r}
+#One hit, TFRC, is not in our hit, so I want to see the data of that.
+tfrc_231 <- hits_231 |>
+  filter(id == "TFRC") |>
+  select(
+    id,
+    num,
+    `pos|rank`,
+    `pos|score`,
+    `pos|p-value`,
+    `pos|fdr`,
+    `pos|goodsgrna`,
+    `pos|lfc`
+  )
+
+tfrc_231
+#The FDR of TFRC is higher than 0.05, so it might not be a very good hit, the author also mentioned in the paper that TFRC is not in their original top hit, and they defined it as they identified a iron-related pathway.
+```
+
+### Step 6: GO and Reactome analysis.
+
+```{r}
+# Here I create the output folder and save the enrichment result tables.
+output_dir <- "data/Pathway_enrichment"
+dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+
+save_enrichment <- function(result, group_name, database) {
+
+  file_prefix <- file.path(
+    output_dir,
+    paste(group_name, database, sep = "_")
+  )
+
+  write.csv(
+    as.data.frame(result),
+    paste0(file_prefix, ".csv"),
+    row.names = FALSE
+  )
+
+  # Then plot up to 10 significant terms and save the figure.
+  p <- dotplot(
+    result,
+    showCategory = 10,
+    color = "p.adjust",
+    label_format = 40
+  ) +
+    labs(title = paste(group_name, database, sep = ": ")) +
+    theme(
+      plot.title = element_text(hjust = 0.5),
+      axis.text.y = element_text(size = 10)
+    )
+
+  print(p)
+
+  ggsave(
+    paste0(file_prefix, ".pdf"),
+    plot = p,
+    width = 9,
+    height = 7
+  )
+}
+
+for (group_name in names(gene_sets_ids)) {
+
+  save_enrichment(
+    go_results[[group_name]],
+    group_name,
+    "GO_BP"
+  )
+
+  save_enrichment(
+    reactome_results[[group_name]],
+    group_name,
+    "Reactome"
+  )
+}
+```
+
+Both the PTC231-only and PTC231-all candidate sets were strongly enriched for RNA splicing and mRNA processing, consistent with the connection between RNA processing and nonsense-mediated mRNA decay (NMD). Both sets also showed enrichment for NMD and iron–sulfur cluster assembly in GO, and transferrin endocytosis and recycling in Reactome, consistent with the original study. These findings suggest that, in this dataset, analyzing all PTC231 candidates without filtering against PTC35 would still recover the main biological mechanisms.
+
+I initially expected the NMD-insensitive PTC35 reporter to show weaker associations with RNA splicing. However, the PTC35-only candidates were predominantly enriched for RNA splicing, mRNA processing, and some transcription elongation processes. Then I realize that these processes can influence reporter expression independently of NMD, so their enrichment does not necessarily indicate that PTC35 responds to NMD. For example, disrupting particular splicing factors could alter reporter RNA processing and thereby increase fluorescence, although the enrichment results alone cannot establish this mechanism or the direction of changes in splicing activity.
+
+For my own experimental design, these results suggest that screening the primary reporter alone may be sufficient to identify the major pathways of interest. Adding a PTC35 control screen could help refine candidate selection and distinguish shared effects on reporter expression from effects preferentially detected by PTC231. However, this comparison does not establish that shared candidates are false positives or that PTC231-only candidates are exclusively NMD-specific.
+
+### Step 7: GSEA results and visualization.
+
+#### PTC231 part
+
+```{r}
+library(dplyr)
+library(ggplot2)
+library(enrichplot)
+
+# Here I organize and save the GSEA results.
+out_dir <- "data/Pathway_enrichment/GSEA"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+gsea_go_231_readable <- setReadable(
+  gsea_go_231,
+  OrgDb = org.Hs.eg.db,
+  keyType = "ENTREZID"
+)
+
+gsea_all <- as.data.frame(gsea_go_231_readable) |>
+  arrange(p.adjust)
+
+gsea_sig <- gsea_all |>
+  filter(p.adjust < 0.05)
+
+gsea_top20 <- gsea_sig |>
+  slice_head(n = 20)
+
+write.csv(
+  gsea_all,
+  file.path(out_dir, "PTC231_GO_GSEA_all.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  gsea_sig,
+  file.path(out_dir, "PTC231_GO_GSEA_significant.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  gsea_top20,
+  file.path(out_dir, "PTC231_GO_GSEA_top20.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  data.frame(ENTREZID = names(gene_list), LFC = unname(gene_list)),
+  file.path(out_dir, "PTC231_GSEA_gene_ranking.csv"),
+  row.names = FALSE
+)
+
+saveRDS(
+  gsea_go_231_readable,
+  file.path(out_dir, "PTC231_GO_GSEA.rds")
+)
+
+# Here I plot and save the top 20 significant GO terms.
+p_gsea_231 <- ggplot(
+  gsea_top20,
+  aes(x = NES, y = reorder(Description, NES))
+) +
+  geom_vline(
+    xintercept = 0,
+    linetype = "dashed",
+    color = "grey60"
+  ) +
+  geom_point(aes(size = setSize, color = p.adjust)) +
+  scale_color_viridis_c(direction = -1) +
+  scale_y_discrete(
+    labels = function(x) stringr::str_wrap(x, width = 60)
+  ) +
+  labs(
+    title = "PTC231: GO GSEA",
+    x = "Normalized enrichment score (NES)",
+    y = NULL,
+    size = "Gene set size",
+    color = "Adjusted P"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    axis.text.y = element_text(size = 9, lineheight = 0.9)
+  )
+
+plot_height <- max(9, 0.6 * nrow(gsea_top20) + 3)
+
+ggsave(
+  file.path(out_dir, "PTC231_GO_GSEA_top20.pdf"),
+  plot = p_gsea_231,
+  width = 13,
+  height = plot_height,
+  units = "in"
+)
+
+ggsave(
+  file.path(out_dir, "PTC231_GO_GSEA_top20.png"),
+  plot = p_gsea_231,
+  width = 13,
+  height = plot_height,
+  units = "in",
+  dpi = 300,
+  bg = "white"
+)
+
+print(p_gsea_231)
+
+gsea_top20 |>
+  dplyr::select(Description, setSize, NES, p.adjust, core_enrichment)
+```
+
+Most of the top 20 GSEA terms involve RNA splicing, processing, degradation, and transport. These processes already have known connections to NMD, so our results mainly recover established biology. However, this does not mean that the role of every gene in these processes is fully understood.
+
+When I looked through those genes, I found that one gene worth looking into further is PAXBP1. It appears among the leading-edge genes driving the splicing-related enrichment and meets our hit criteria in PTC231, but not in PTC35. This makes it an interesting candidate, although we cannot yet say that it directly regulates NMD.
+
+A later structural study places PAXBP1 near the end of the splicing cycle, where it works with TFIP11 and other proteins to help take the spliceosome apart.[2024, Nature](https://www.nature.com/articles/s41586-024-07741-1) That gives us some idea of what it does in splicing, but how this might explain the increased signal from our NMD reporter is still an open question. So this is also something worth studying.
+
+We also recovered iron–sulfur cluster assembly in our GSEA results(the one mentioned in the original paper). It ranked 29th (by adjusted p-value), so it did not appear in the top 20 plot, but it was significantly enriched, with an NES of 2.52 and an adjusted P value of 2.35 × 10⁻⁷. This fits the mechanism described in the original paper. The authors showed that V-ATPase-dependent lysosomal acidification supports transferrin-mediated iron uptake. Iron is needed to make iron–sulfur clusters, which are essential for the ribosome-recycling protein ABCE1 to function properly. When this system is disrupted, ribosomes accumulate in the 3′ UTR and displace exon junction complexes, weakening NMD. Our enrichment result is therefore consistent with the iron–sulfur cluster component of the pathway identified by the authors.
+
+#### PTC35 part
+
+```{r}
+
+# Here I organize and save the GSEA results.
+out_dir <- "data/Pathway_enrichment/GSEA"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+gsea_go_35_readable <- setReadable(
+  gsea_go_35,
+  OrgDb = org.Hs.eg.db,
+  keyType = "ENTREZID"
+)
+
+gsea_all_35 <- as.data.frame(gsea_go_35_readable) |>
+  arrange(p.adjust)
+
+gsea_sig_35 <- gsea_all_35 |>
+  filter(p.adjust < 0.05)
+
+gsea_top20_35 <- gsea_sig_35 |>
+  slice_head(n = 20)
+
+write.csv(
+  gsea_all_35,
+  file.path(out_dir, "PTC35_GO_GSEA_all.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  gsea_sig_35,
+  file.path(out_dir, "PTC35_GO_GSEA_significant.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  gsea_top20_35,
+  file.path(out_dir, "PTC35_GO_GSEA_top20.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  data.frame(
+    ENTREZID = names(gene_list_35),
+    LFC = unname(gene_list_35)
+  ),
+  file.path(out_dir, "PTC35_GSEA_gene_ranking.csv"),
+  row.names = FALSE
+)
+
+saveRDS(
+  gsea_go_35_readable,
+  file.path(out_dir, "PTC35_GO_GSEA.rds")
+)
+
+# Here I plot and save the top 20 significant GO terms.
+p_gsea_35 <- ggplot(
+  gsea_top20_35,
+  aes(x = NES, y = reorder(Description, NES))
+) +
+  geom_vline(
+    xintercept = 0,
+    linetype = "dashed",
+    color = "grey60"
+  ) +
+  geom_point(aes(size = setSize, color = p.adjust)) +
+  scale_color_viridis_c(direction = -1) +
+  labs(
+    title = "PTC35: GO GSEA",
+    x = "Normalized enrichment score (NES)",
+    y = NULL,
+    size = "Gene set size",
+    color = "Adjusted P"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    axis.text.y = element_text(size = 8, lineheight = 0.9)
+  )
+
+plot_height_35 <- max(9, 0.6 * nrow(gsea_top20_35) + 3)
+
+ggsave(
+  file.path(out_dir, "PTC35_GO_GSEA_top20.pdf"),
+  plot = p_gsea_35,
+  width = 13,
+  height = plot_height_35,
+  units = "in"
+)
+
+ggsave(
+  file.path(out_dir, "PTC35_GO_GSEA_top20.png"),
+  plot = p_gsea_35,
+  width = 13,
+  height = plot_height_35,
+  units = "in",
+  dpi = 300,
+  bg = "white"
+)
+
+print(p_gsea_35)
+
+gsea_top20_35 |>
+  dplyr::select(Description, setSize, NES, p.adjust, core_enrichment)
+```
+
+1.Comparing those two reporters, the broad RNA splicing signals may reflect effects shared by both reporters, whereas NMD, iron–sulfur cluster assembly, and vacuolar acidification showed more pronounced enrichment in PTC231.
+
+2.Some interestring finding combining the results of GO and GSEA:
+
+Beyond the RNA-related processes and iron–sulfur cluster pathway, there are two additional processes worth exploring. The first involves protein stability, including the PTC231-only candidates TELO2, TTI1, and TTI2.[2010, Genes&Development](https://genesdev.cshlp.org/content/24/17/1939) These proteins form the TTT complex, which supports the maturation and stability of proteins involved in several pathways, including the NMD factor SMG1.[2010, Molecular Cell](10.1016/j.molcel.2010.08.037) The second involves mitochondrial protein import and membrane insertion, supported by TIMM10 and TIMM29 in the GO analysis and a broader group of related genes in GSEA.[2021, Cell Research](https://doi.org/10.1038/s41422-020-00400-w) These findings suggest possible connections between reporter regulation, protein homeostasis, and mitochondrial function. I would compare those hit in my real experiment and see if those hits could show up again.
+
+### Step 8: GSEA analysis and Fisher's exact test for Iron-sulfur cluster assembly
+
+#### GSEA analysis
+
+```{r}
+#GSEA curve for PTC231:
+library(enrichplot)
+
+gsea_231 <- readRDS(
+  "data/Pathway_enrichment/GSEA/PTC231_GO_GSEA.rds"
+)
+
+iron_curve_231 <- gseaplot2(
+  gsea_231,
+  geneSetID = "GO:0016226",
+  title = "PTC231: iron-sulfur cluster assembly",
+  color = "#2C7FB8"
+)
+
+print(iron_curve_231)
+```
+
+```{r}
+#GSEA curve for PTC35:
+gsea_35 <- readRDS(
+  "data/Pathway_enrichment/GSEA/PTC35_GO_GSEA.rds"
+)
+
+iron_curve_35 <- gseaplot2(
+  gsea_35,
+  geneSetID = "GO:0016226",
+  title = "PTC35: iron-sulfur cluster assembly",
+  color = "#2C7FB8"
+)
+
+print(iron_curve_35)
+```
+
+```{r}
+#Then I want to show a table with all parameters
+iron_table <- dplyr::bind_rows(
+  PTC231 = as.data.frame(gsea_231),
+  PTC35 = as.data.frame(gsea_35),
+  .id = "Screen"
+) |>
+  dplyr::filter(ID == "GO:0016226") |>
+  dplyr::select(
+    Screen, ID, Description, setSize,
+    enrichmentScore, NES, pvalue, p.adjust
+  )
+
+iron_table
+
+write.csv(
+  iron_table,
+  "data/Pathway_enrichment/GSEA/iron_GSEA_summary.csv",
+  row.names = FALSE
+)
+```
+
+In PTC231, iron–sulfur cluster assembly showed strong positive enrichment, with an NES of about 2.52 and an adjusted P value of 2.35 × 10⁻⁷. In PTC35, the NES was lower, at about 1.07, and the adjusted P value was much higher, at about 0.84, so the enrichment was not statistically significant. These results suggest that this pathway is more closely associated with the PTC231 reporter, consistent with its proposed role in NMD regulation.
+
+#### Fisher's exact test
+
+```{r}
+background <- background_ids
+iron_genes <- gsea_231@geneSets[["GO:0016226"]]
+
+hits231 <- id_map[
+  candidate_table$id[
+    candidate_table$group %in% c("PTC231 only", "Both")
+  ]
+]
+
+table231 <- table(
+  Hit = background %in% hits231,
+  In_pathway = background %in% iron_genes
+)
+table231
+
+fisher231 <- fisher.test(table231, alternative = "greater")
+fisher231
+
+result231 <- data.frame(
+  Screen = "PTC231",
+  Odds_ratio = unname(fisher231$estimate),
+  P_value = fisher231$p.value
+)
+
+write.csv(result231, "data/Pathway_enrichment/PTC231_Fisher.csv",
+          row.names = FALSE)
+
+hits35 <- id_map[
+  candidate_table$id[
+    candidate_table$group %in% c("PTC35 only", "Both")
+  ]
+]
+
+table35 <- table(
+  Hit = background %in% hits35,
+  In_pathway = background %in% iron_genes
+)
+table35
+
+fisher35 <- fisher.test(table35, alternative = "greater")
+fisher35
+
+result35 <- data.frame(
+  Screen = "PTC35",
+  Odds_ratio = unname(fisher35$estimate),
+  P_value = fisher35$p.value
+)
+
+write.csv(result35, "data/Pathway_enrichment/PTC35_Fisher.csv",
+          row.names = FALSE)
+```
+
+Fisher’s exact test showed that iron–sulfur cluster assembly genes were significantly enriched among the PTC231 hits (P = 3.36 × 10⁻¹¹), but not among the PTC35 hits (P = 1). This agrees with the GSEA results and supports a stronger association between this pathway and the PTC231 reporter.
+
+## Conclusion
+
+This the conclusion. The @sec-results can be invoked here.
+
+In this project, I reproduced several main findings from the CRISPR screen reported by [ZHU et al,2020](https://doi.org/10.1016/j.celrep.2020.107895). And I have 3 major conclusions.
+
+1.  I reproduced the conclusion in the original paper.
+
+The authors defined candidates using P-value thresholds. I used a positive-selection FDR below 0.05 and a log₂ fold change above 1, which gave 86 PTC231 hits and 43 PTC35 hits. Of these, 19 were shared, 67 were PTC231-only, and 24 were PTC35-only. Applying the authors’ P-value criteria to their supplementary results gave 36 shared candidates, 92 PTC231-only candidates, and 50 PTC35-only candidates. The counts differed, although the comparison also involved differences in read counting as well as hit selection.
+
+And one important pathway in the paper, iron-sulfur cluster assembly, was significantly enriched in PTC231 in the GO analysis, GSEA, and Fisher’s exact test. The GSEA result had an NES of 2.52 and an adjusted P value of 2.35 × 10⁻⁷. Fisher’s exact test gave P = 3.36 × 10⁻¹¹. Neither GSEA nor Fisher’s test showed significant enrichment in PTC35. This supports the iron-related finding in the paper. I found the authors’ experimental explanation particularly interesting: they connected lysosomal acidification and iron uptake to iron-sulfur cluster-dependent ABCE1 function and NMD. My analysis recovered the pathway signal, while establishing that mechanism required the experiments in their study.
+
+2.  I found some other potential targets.
+
+I also found candidates that I would like to investigate further. PAXBP1 was among the leading-edge genes in the splicing-related GSEA results and met my hit criteria in PTC231 but not PTC35. Other possible leads included the TTT complex components TELO2, TTI1, and TTI2, and mitochondrial protein import and membrane insertion involving TIMM10 and TIMM29. Their roles in the reporter response still need experimental testing before I could describe them as NMD regulators.
+
+3.  I get some information for how I should design my own CRISPR-screening project.
+
+The analysis raised practical questions about the design of my own screen. The authors collected the brightest 0.5% of cells and used at least 200,000 sorted cells for DNA extraction. Dividing this reported minimum by the 77,441 guides gives a nominal post-sorting coverage of about 2.6 cells per guide across the full library. Individual guides would have different representation, so some could be especially vulnerable to loss during sampling. This bottleneck may help explain the lower replicate consistency in the sorted samples, although it does not establish the cause. In our discussion, Ophir Shalem recommended aiming for higher post-sorting coverage. For my experiment, I therefore need to consider how many cells I can collect alongside how narrowly I set the sorting gate.
+
+I also wanted to understand whether I need two reporter screens. Ophir pointed out that PTC231 and PTC35 behave differently, so collecting the brightest 0.5% from each does not necessarily select equivalent biological responses. Even so, PTC35 helped me identify effects shared between the reporters. Analyzing all PTC231 candidates recovered the core pathways, and the PTC35 comparison helped me interpret which signals were shared. For my own experiment, I could prioritize my NMD reporter and consult the published PTC35 results when reviewing candidates. I would still need to account for differences in reporter design and cellular context, and experimentally test whether a candidate acts specifically through NMD.
