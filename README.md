@@ -1,19 +1,20 @@
-# BMIN5030 Final Project
+# Ambience AI Documentation in the Penn Emergency Departments
 
-This repository contains templates for the final written report and GitHub repository. Follow the instructions below to clone this repository, and then turn in your final project's code via a pull request to this repository.
+BMIN 5030 Final Project, Nikita Paripati
 
-1. To start, **fork** this BMIN503_Final_Project repository.
-1. **Clone** the forked repository to your computer.
-1. Modify the files provided, add your own, and **commit** changes to complete your final project.
-1. **Push**/sync the changes up to your GitHub account.
-1. Create a **pull request** on this, the original BMIN503_Final_Project, repository to turn in your final project.
+## Overview
+An early evaluation of Ambience, an ambient AI documentation tool, in four Penn Medicine emergency departments (HUP, Cedar, PAH, PPMC). Using Epic Clarity data on 111,092 ED provider notes from June to December 2026, the project asks:
 
+1. What is linked to slow note completion?
+2. Can we predict which notes are signed before the end of the provider's shift? (logistic regression vs random forest, 10-fold cross-validation)
+3. Does note completion time change after a provider starts using Ambience? (within-provider comparison, 15 shifts before vs 15 after)
 
-Follow the instructions [here][forking] if you are unsure what the above steps mean.
+## Files
+- `final_project_template.qmd`: Quarto document with all code and text
+- `final_project_template.html`: rendered report
 
-DUE DATE FOR FINAL VERSION: 12/18/25 11:59PM EST. This is a hard deadline. Turn in whatever you have by this date.
+## Data
+The raw data are not included in this repository because they contain patient-level EHR data. They were extracted from Epic Clarity through Penn Medicine's Databricks environment and are stored locally only.
 
-
-<!-- Links -->
-[forking]: https://guides.github.com/activities/forking/
-
+## How to render
+Open `final_project_template.qmd` in RStudio and click Render. Requires R packages: tidyverse, lubridate, tidymodels, randomForest. The data file path in the first code chunk must point to a local copy of the extract.
