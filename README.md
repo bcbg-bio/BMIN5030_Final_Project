@@ -39,8 +39,8 @@ A planned next step is a phenome-wide association study (PheWAS) linking these t
 
 | File or folder | Description |
 |---|---|
-| `tce_cognitive_difficulty_pa.qmd` | The full report: data retrieval, cleaning, exposure construction, analysis, and write-up. All code is in this file. |
-| `tce_cognitive_difficulty_pa.html` | Rendered report, self-contained |
+| `final_project_condiff.qmd` | The full report: data retrieval, cleaning, exposure construction, analysis, and write-up. All code is in this file. |
+| `final_project_condiff.html` | Rendered report, self-contained |
 | `final_project.R` | Earlier standalone script for the Superfund and AirToxScreen exposures. Superseded by the `.qmd`; kept for reference only. |
 | `data/raw/` | Downloaded source data and cached query results (created on first render; see below) |
 | `data/processed/` | Tract-level outputs: exposure measures, the analytic dataset, and the AirToxScreen facility table |
@@ -81,7 +81,7 @@ No individual-level or protected health data are included in this repository.
 
    Restart R afterward. The key is stored in your `.Renviron` file and should never be committed to the repository.
 
-3. **Open the RStudio project** and render `tce_cognitive_difficulty_pa.qmd` (Ctrl+Shift+K).
+3. **Open the RStudio project** and render `final_project_condiff.qmd` (Ctrl+Shift+K).
 
 The first render downloads all source data and may take several minutes; the spatial error model and the random forest are the slowest steps. Every download and query result is saved under `data/raw/` and `data/processed/`, and later renders read the saved copies instead of downloading again. To refresh a data source, delete its saved file and render again.
 
