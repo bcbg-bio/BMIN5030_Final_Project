@@ -1,0 +1,614 @@
+---
+format:
+  html:
+    embed-resources: true
+---
+
+# *Whole-blood gene expression in coronary artery disease: Differential expression and exploratory classification*
+
+## BMIN 5030 Final Project
+
+Yizhou Wang, 12/17/2026
+
+## Overview {#sec-overview}
+
+This study will assess whether whole-blood gene expression differs between patients with coronary artery disease (CAD) and asymptomatic controls and whether a small gene panel can distinguish the two groups. The analysis will use GSE42148, a public Agilent microarray dataset comprising 13 patients with angiographically confirmed CAD and 11 asymptomatic controls. The CAD group includes seven patients with stable angina and six with myocardial infarction^1^.
+
+Following quality control and normalization, principal component analysis and hierarchical clustering will be used to characterize variation in gene expression across samples. Differential expression between CAD cases and controls will be assessed with false discovery rate correction. For selected genes, expression differences relative to controls will also be examined separately in the stable angina and myocardial infarction subgroups. Logistic regression and random forest models will be evaluated using a prespecified panel of three to five genes. Discrimination will be quantified by the area under the receiver operating characteristic curve using predictions from leave-one-out cross-validation. The study will provide an exploratory estimate of how well the panel distinguishes CAD cases from controls within this cohort.
+
+## Introduction {#sec-introduction}
+
+#### Coronary artery disease and atherosclerosis
+
+Coronary artery disease (CAD) commonly develops through atherosclerosis, a chronic process involving lipid accumulation, inflammation, and remodeling within the arterial wall. As a coronary plaque enlarges, it can narrow the vessel lumen and limit the ability of the artery to increase blood flow when myocardial oxygen demand rises. This mismatch can produce stable angina during exertion. A myocardial infarction (MI) can occur when plaque disruption triggers thrombus formation and the resulting reduction in blood flow causes myocardial injury^2,3^.
+
+![](images/clipboard-407427095.png)
+
+**Figure 0:** Coronary artery narrowing due to atherosclerosis. The illustration shows the location of the coronary arteries and compares the lumen of an unobstructed artery with that of an artery narrowed by plaque^4^ .
+
+#### Whole-blood gene expression as a measure of CAD-associated biology
+
+Inflammation contributes to the development and progression of atherosclerosis, providing a biological rationale for examining gene expression in peripheral blood. Previous whole-blood profiling in an Asian Indian case–control cohort identified CAD-associated expression differences in genes involved in immune and inflammatory responses^2,5^. Peripheral blood is an accessible source of RNA for studying disease-associated changes, although its expression profile reflects a mixture of cell types. A difference in measured expression can therefore arise from altered transcription within a cell type, a shift in the proportions of circulating cells, or both^6^.
+
+#### Study objective and hypothesis
+
+This study will use **GSE42148** to examine whether whole-blood gene expression differs between patients with angiographically confirmed CAD and asymptomatic controls^1^. The primary analysis will combine the stable angina and MI groups into a single CAD group. An exploratory subgroup analysis will assess whether expression differences for selected genes occur in the same direction in both groups relative to controls. This comparison matters because an expression difference concentrated in the MI group could reflect processes associated with myocardial injury as well as underlying coronary disease. [www.ncbi.nlm.nih.gov](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE42148&utm_source=chatgpt.com)
+
+I hypothesize that genes involved in immune and inflammatory responses will show differential expression between CAD cases and controls. A second objective is to determine how well a prespecified panel of three to five genes distinguishes cases from controls when each participant is held out in turn. The resulting performance estimates will describe discrimination within this cohort.
+
+## Methods {#sec-methods}
+
+### Study design and data source
+
+This analysis used GSE42148, a public whole-blood microarray dataset comprising 13 participants with coronary artery disease (CAD) and 11 asymptomatic controls.^1^ The CAD group included seven participants with stable angina and six with myocardial infarction. The primary analysis combined both presentations into a single CAD group. Exploratory analyses retained the three clinical groups to examine differences between the two CAD presentations.
+
+### Data retrieval and preparation
+
+The GEO archive `GSE42148_RAW.tar` contains one compressed expression file per participant and the GPL13607 platform annotation. Sample identifiers were extracted from the filenames and matched to the clinical group labels in the GEO record.^1^ The code uses a local copy of the archive when available and downloads it from GEO otherwise.
+
+```{r load-data}
+library(ggplot2)
+library(limma)
+library(randomForest)
+library(pROC)
+
+archive <- "GSE42148_RAW.tar"
+
+if (!file.exists(archive)) {
+  download.file(
+    "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE42nnn/GSE42148/suppl/GSE42148_RAW.tar",
+    destfile = archive,
+    mode = "wb"
+  )
+}
+
+files <- untar(archive, list = TRUE)
+sample_files <- sort(files[grepl("^GSM", files)])
+annotation_file <- "GPL13607_old_annotations.txt.gz"
+
+data_folder <- tempdir()
+untar(archive,
+      files = c(sample_files, annotation_file),
+      exdir = data_folder)
+
+sample_id <- sub("_.*", "", sample_files)
+
+# Clinical groups listed in the GEO sample records.
+metadata <- data.frame(
+  sample_id = paste0("GSM", 1033576:1033599),
+  group = rep(c("Control", "Stable angina", "Myocardial infarction"),
+              times = c(11, 7, 6))
+)
+
+# Match the metadata rows to the order of the expression files.
+metadata <- metadata[match(sample_id, metadata$sample_id), ]
+stopifnot(length(sample_files) == 24,
+          identical(sample_id, metadata$sample_id))
+
+metadata$group <- factor(
+  metadata$group,
+  levels = c("Control", "Stable angina", "Myocardial infarction")
+)
+
+metadata$cad <- factor(
+  ifelse(metadata$group == "Control", "Control", "CAD"),
+  levels = c("Control", "CAD")
+)
+```
+
+Each expression file contains a `FEATURES` table with the Agilent processed signal for each array spot. Control spots were removed, and the first occurrence of each repeated probe identifier was retained. The retained signals were checked for positive, finite values and transformed to the log₂ scale. Each array was centered by subtracting its mean log₂ signal from each probe value. This calculation used only measurements from the array being centered. Gene annotations were matched to the retained probes using the array feature identifiers.
+
+```{r prepare-expression}
+# Read the FEATURES table from one Agilent sample file.
+read_sample <- function(filename) {
+  lines <- readLines(gzfile(file.path(data_folder, filename)))
+  header <- which(grepl("^FEATURES\t", lines))
+  stopifnot(length(header) == 1)
+
+  rows <- lines[(header + 1):length(lines)]
+  rows <- rows[grepl("^DATA\t", rows)]
+
+  read.delim(text = c(lines[header], rows),
+             quote = "", comment.char = "")
+}
+
+first_sample <- read_sample(sample_files[1])
+
+# Keep one spot per probe and exclude control spots.
+keep <- first_sample$ControlType == 0 &
+        !duplicated(first_sample$ProbeName)
+
+feature_id <- first_sample$FeatureNum[keep]
+probe_id <- first_sample$ProbeName[keep]
+
+# Both matrices have probes in rows and participants in columns.
+log_signal <- matrix(NA_real_,
+                     nrow = sum(keep),
+                     ncol = length(sample_files))
+expression <- log_signal
+
+for (i in seq_along(sample_files)) {
+  sample_data <- read_sample(sample_files[i])
+
+  # Verify that the probe order agrees across arrays.
+  stopifnot(
+    identical(sample_data$FeatureNum, first_sample$FeatureNum),
+    identical(sample_data$ProbeName, first_sample$ProbeName)
+  )
+
+  signal <- sample_data$gProcessedSignal[keep]
+  stopifnot(all(is.finite(signal)), all(signal > 0))
+
+  log_signal[, i] <- log2(signal)
+  expression[, i] <- log_signal[, i] - mean(log_signal[, i])
+}
+
+colnames(log_signal) <- sample_id
+colnames(expression) <- sample_id
+rownames(expression) <- probe_id
+
+# Skip the 11 lines preceding the annotation table.
+annotation <- read.delim(file.path(data_folder, annotation_file),
+                         skip = 11, quote = "", comment.char = "")
+gene_symbol <- annotation$GeneName[match(feature_id, annotation$ID)]
+```
+
+### Exploratory analysis
+
+Signal distributions were compared before and after array centering. Principal component analysis (PCA) was applied to the centered expression matrix to characterize variation across participants. The first two principal components were used to visualize the three clinical groups. For the clustered heatmap, the 25 probes with the highest variance across participants were selected without using diagnosis labels. Expression values in the heatmap were standardized within each probe for display.
+
+```{r exploratory-analysis}
+# PCA takes participants as rows and probes as columns.
+pca <- prcomp(t(expression))
+
+pca_data <- data.frame(
+  group = metadata$group,
+  PC1 = pca$x[, 1],
+  PC2 = pca$x[, 2]
+)
+
+variance_explained <- 100 * pca$sdev^2 / sum(pca$sdev^2)
+
+# Select the 25 probes with the highest variance for the heatmap.
+probe_variance <- apply(expression, 1, var)
+top_probes <- order(probe_variance, decreasing = TRUE)[1:25]
+```
+
+### Differential expression
+
+The `limma` linear modeling workflow was used to compare CAD cases with controls at each probe.^7^ Controls were the reference group, so a positive coefficient indicated higher centered log₂ expression in CAD cases. The Benjamini–Hochberg procedure was applied across all tested probes to control the false discovery rate (FDR).^8^ Probes with an adjusted *p*-value below 0.05 were classified as statistically significant. The volcano plot used raw *p*-values on the vertical axis and adjusted *p*-values to indicate significance.
+
+```{r differential-expression}
+design <- model.matrix(~ cad, data = metadata)
+
+fit <- limma::lmFit(expression, design)
+fit <- limma::eBayes(fit)
+
+de_results <- limma::topTable(
+  fit,
+  coef = "cadCAD",
+  number = Inf,
+  adjust.method = "BH",
+  sort.by = "none"
+)
+
+# The rows remain in the original probe order.
+de_results$Probe <- probe_id
+de_results$Gene <- gene_symbol
+de_results$Significant <- de_results$adj.P.Val < 0.05
+
+de_table <- de_results[order(de_results$adj.P.Val),
+                       c("Probe", "Gene", "logFC", "P.Value", "adj.P.Val")]
+```
+
+### Candidate-gene panel
+
+The panel comprised *S100A8*, *S100A12*, and *CLEC4E*, which were reported together in a whole-blood expression score from the independent PREDICT study.^9^ The panel was specified independently of the differential-expression rankings in GSE42148. For genes represented by multiple retained probes, expression was summarized as the mean of those probes within each participant. Expression in each clinical group was examined descriptively.
+
+```{r candidate-panel}
+panel <- c("S100A8", "S100A12", "CLEC4E")
+panel_data <- metadata
+
+for (gene in panel) {
+  gene_rows <- which(gene_symbol == gene)
+  stopifnot(length(gene_rows) > 0)
+  panel_data[[gene]] <- colMeans(expression[gene_rows, , drop = FALSE])
+}
+
+# Put the three genes in one table for the expression plot.
+panel_plot_data <- data.frame(
+  Group = rep(panel_data$group, times = 3),
+  Gene = rep(panel, each = nrow(panel_data)),
+  Expression = c(panel_data$S100A8,
+                 panel_data$S100A12,
+                 panel_data$CLEC4E)
+)
+```
+
+### Model fitting and evaluation
+
+Logistic regression and random forest were fitted using the same three genes.^10^ The models were evaluated by leave-one-out cross-validation. In each iteration, both models were trained on 23 participants and used to assign a CAD score to the held-out participant. The 24 held-out scores from each model were pooled to construct a receiver operating characteristic (ROC) curve and calculate the area under the curve (AUC).^11^ A score of at least 0.50 was classified as CAD for the confusion matrices.
+
+```{r model-evaluation}
+model_formula <- cad ~ S100A8 + S100A12 + CLEC4E
+
+logistic_score <- rep(NA_real_, nrow(panel_data))
+forest_score <- rep(NA_real_, nrow(panel_data))
+
+set.seed(5030)
+
+for (i in seq_len(nrow(panel_data))) {
+  training <- panel_data[-i, ]
+  test <- panel_data[i, , drop = FALSE]
+
+  logistic_model <- glm(model_formula,
+                        data = training,
+                        family = binomial(link = "logit"))
+
+  forest_model <- randomForest(model_formula,
+                               data = training,
+                               ntree = 500)
+
+  logistic_score[i] <- predict(logistic_model,
+                               newdata = test,
+                               type = "response")
+
+  forest_score[i] <- predict(forest_model,
+                             newdata = test,
+                             type = "prob")[, "CAD"]
+}
+
+# Higher model scores indicate CAD.
+logistic_roc <- roc(panel_data$cad, logistic_score,
+                    levels = c("Control", "CAD"),
+                    direction = "<", quiet = TRUE)
+
+forest_roc <- roc(panel_data$cad, forest_score,
+                  levels = c("Control", "CAD"),
+                  direction = "<", quiet = TRUE)
+
+logistic_class <- ifelse(logistic_score >= 0.50, "CAD", "Control")
+forest_class <- ifelse(forest_score >= 0.50, "CAD", "Control")
+```
+
+## Results {#sec-results}
+
+The analysis included **24 participants and 42,405 microarray probes** after removal of control spots and duplicate probe identifiers. Differential expression analysis identified **29 probes** with a false discovery rate (FDR) below 0.05. The three-gene panel showed limited discrimination in leave-one-out cross-validation, with an area under the receiver operating characteristic curve (AUC) of **0.615 for logistic regression** and **0.497 for random forest**.
+
+The code below uses the objects created in `@sec-methods`. If you already have the figure commands in Methods, you can move them to the corresponding Results paragraphs to display each figure once.
+
+#### Sample characteristics and expression quality control
+
+The cohort comprised 11 asymptomatic controls, seven participants with stable angina, and six with myocardial infarction. Before centering, mean log₂ signal across the arrays ranged from **5.57 to 6.91**. After centering, the mean signal was zero for every array by construction. Figure 1 shows the distributions before and after this adjustment.
+
+| Clinical Group        | Participants |
+|-----------------------|--------------|
+| Asymptomatic control  | 11           |
+| Stable angina         | 7            |
+| Myocardial infarction | 6            |
+| **Total**             | **24**       |
+
+: Table 1. Study cohort by clinical group
+
+```{r}
+# Confirm the sample counts, matrix dimensions, and array means.
+table(metadata$group)
+dim(expression)
+
+round(range(colMeans(log_signal)), 2)
+round(range(colMeans(expression)), 2)
+```
+
+```{r fig-1a, fig.width=10, fig.height=5}
+par(mfrow = c(1, 1), mar = c(7, 5, 3, 1))
+
+boxplot(log_signal,
+        outline = FALSE, las = 2, cex.axis = 0.75,
+        main = "Before array centering",
+        ylab = "Log2 signal")
+```
+
+**Figure 1a.** Distribution of log₂ probe signals before array centering. Each box represents one participant.
+
+```{r fig-1b, fig.width=10, fig.height=5}
+par(mfrow = c(1, 1), mar = c(7, 5, 3, 1))
+
+boxplot(expression,
+        outline = FALSE, las = 2, cex.axis = 0.75,
+        main = "After array centering",
+        ylab = "Centered log2 signal")
+```
+
+**Figure 1b.** Distribution of log₂ probe signals after subtracting the mean log₂ signal of each array. Each box represents one participant.
+
+#### Overall expression patterns
+
+The first two principal components explained **21.7%** and **12.6%** of the total variance, respectively. Controls, stable angina cases, and myocardial infarction cases overlapped in the PCA plot. Hierarchical clustering of the 25 most variable probes also grouped participants from different clinical categories together. Across these two exploratory analyses, the main patterns of expression variation did not clearly separate CAD cases from controls.
+
+**Figure 2. Principal component analysis of whole-blood expression.** Each point represents one participant, colored by clinical group.
+
+```{r}
+round(variance_explained[1:2], 1)
+
+ggplot(pca_data, aes(x = PC1, y = PC2, color = group)) +
+  geom_point(size = 3) +
+  labs(x = "PC1 (21.7%)", y = "PC2 (12.6%)",
+       color = "Clinical group") +
+  theme_bw()
+```
+
+**Figure 3. Clustered heatmap of the 25 most variable probes.** Rows represent probes and columns represent participants. The color scale represents expression standardized within each probe.
+
+```{r}
+heatmap(expression[top_probes, ],
+        scale = "row",
+        xlab = "Participant",
+        ylab = "Microarray probe",
+        margins = c(7, 7))
+```
+
+#### Differential expression between CAD cases and controls
+
+Of the 42,405 probes tested, **29 met the FDR threshold of 0.05**. Among these, 19 had higher expression in CAD cases and 10 had lower expression. Representative findings included higher expression for probes annotated to **MAGOHB**, **SGK1**, and **EGR3** and lower expression for probes annotated to **RAPSN** and **TRPM3**. These findings are reported at the probe level because multiple probes can map to the same gene.
+
+**Table 2. Selected differentially expressed probes**
+
+| Gene annotation | Probe ID     | Log₂ exp diff, CAD(-) ctrl | Adjusted *p*-value |
+|-----------------|-----------------|----------------------|-----------------|
+| MAGOHB          | A_24_P330112 | 1.49                       | 0.0281             |
+| RAPSN           | A_23_P86801  | -0.77                      | 0.0290             |
+| TRPM3           | A_24_P392632 | -1.51                      | 0.0344             |
+| SGK1            | A_23_P19673  | 1.13                       | 0.0387             |
+| EGR3            | A_23_P216225 | 4.24                       | 0.0403             |
+
+```{r}
+significant_probes <- de_results[de_results$adj.P.Val < 0.05, ]
+
+nrow(significant_probes)
+sum(significant_probes$logFC > 0)
+sum(significant_probes$logFC < 0)
+
+selected_probes <- c("A_24_P330112", "A_23_P86801", "A_24_P392632",
+                     "A_23_P19673", "A_23_P216225")
+
+de_table[match(selected_probes, de_table$Probe), ]
+```
+
+**Figure 4a. Volcano plot for CAD cases versus controls.** Positive values indicate higher expression in CAD cases. The vertical axis shows raw *p*-values, and color indicates whether the probe passed the FDR threshold.
+
+```{r}
+ggplot(de_results,
+       aes(x = logFC, y = -log10(P.Value), color = Significant)) +
+  geom_point(alpha = 0.4, size = 1) +
+  labs(x = "Log2 expression difference (CAD minus control)",
+       y = "-log10(raw p-value)",
+       color = "FDR < 0.05") +
+  theme_bw()
+```
+
+#### Pathway enrichment analysis
+
+To investigate the biological processes associated with CAD, gene set enrichment analysis (GSEA)^12^ was performed using the MSigDB Hallmark gene sets^13^ and the `fgsea` R package.^14^ Unlike differential expression analysis, which examines individual genes, GSEA determines whether genes belonging to the same biological pathway tend to show coordinated expression changes between CAD cases and controls.
+
+Genes were ranked by their moderated t-statistics obtained from the `limma` differential expression analysis. For genes represented by multiple probes, the probe with the smallest raw p-value was retained. All ranked genes were included in the analysis to capture coordinated expression changes even among genes that did not individually reach statistical significance. Pathways with an adjusted p-value below 0.05 were considered significantly enriched.
+
+```{r}
+# Load the pathway analysis package
+library(fgsea)
+
+# Download the MSigDB Hallmark gene sets
+if (!file.exists("h.all.v2026.1.Hs.symbols.gmt")) {
+  download.file(
+    "https://raw.githubusercontent.com/bcbg-bio/BMIN5030/master/DataFiles/h.all.v2026.1.Hs.symbols.gmt",
+    "h.all.v2026.1.Hs.symbols.gmt"
+  )
+}
+
+hallmark <- gmtPathways("h.all.v2026.1.Hs.symbols.gmt")
+
+# Remove probes without valid gene symbols
+genes <- de_results
+genes$Gene <- trimws(as.character(genes$Gene))
+
+genes <- subset(genes,
+                !is.na(Gene) &
+                grepl("^[A-Za-z0-9_.-]+$", Gene) &
+                !Gene %in% c("---", "NA") &
+                is.finite(t) &
+                is.finite(P.Value))
+
+# Keep the probe with the smallest p-value for each gene
+genes <- genes[order(genes$P.Value, genes$Probe), ]
+genes <- genes[!duplicated(genes$Gene), ]
+
+# Rank genes by their moderated t-statistics
+gene_ranks <- genes$t
+names(gene_ranks) <- genes$Gene
+gene_ranks <- sort(gene_ranks, decreasing = TRUE)
+
+# Perform gene set enrichment analysis
+set.seed(5030)
+
+gsea_results <- fgsea(
+  pathways = hallmark,
+  stats = gene_ranks,
+  minSize = 15,
+  maxSize = 500,
+  eps = 0,
+  nproc = 1
+)
+
+# Sort pathways by adjusted p-value
+gsea_results <- as.data.frame(gsea_results)
+gsea_results <- gsea_results[order(gsea_results$padj,
+                                   gsea_results$pval), ]
+
+# Select significantly enriched pathways
+significant_pathways <- subset(gsea_results, padj < 0.05)
+
+# Number of genes, pathways tested, and significant pathways
+length(gene_ranks)
+nrow(gsea_results)
+nrow(significant_pathways)
+
+# Display the top 10 significantly enriched pathways
+head(significant_pathways[, c("pathway", "NES", "padj", "size")], 10)
+```
+
+Of the 50 Hallmark gene sets tested, **29 were significantly enriched** at an FDR threshold of 0.05. The strongest positive enrichment was observed for **TNF-α signaling via NF-κB** (NES = 2.89), followed in statistical significance by **mTORC1 signaling** (NES = 2.00). Other significantly enriched pathways included PI3K/AKT/mTOR signaling, hypoxia, and inflammatory response. These findings suggest that CAD-associated expression differences in this cohort involve multiple biological processes, particularly inflammatory and immune-related signaling.
+
+**Figure 4b. Top 10 significantly enriched Hallmark pathways in CAD cases versus controls.** Pathways were selected according to their adjusted p-values and displayed by normalized enrichment score (NES). Positive NES values indicate enrichment toward higher expression in CAD cases, while negative NES values indicate enrichment toward higher expression in controls.
+
+```{r}
+# Select the top 10 pathways by adjusted p-value
+top_pathways <- head(significant_pathways, 10)
+
+# Simplify pathway names for visualization
+top_pathways$pathway <- gsub("HALLMARK_", "",
+                             top_pathways$pathway)
+
+top_pathways$pathway <- gsub("_", " ",
+                             top_pathways$pathway)
+
+# Create a horizontal bar plot of normalized enrichment scores
+ggplot(top_pathways,
+       aes(x = reorder(pathway, NES),
+           y = NES,
+           fill = NES)) +
+  geom_col(width = 0.7) +
+  coord_flip() +
+  scale_fill_gradient2(
+    low = "blue",
+    mid = "white",
+    high = "red",
+    midpoint = 0
+  ) +
+  labs(
+    x = NULL,
+    y = "Normalized Enrichment Score (NES)",
+    fill = "NES"
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.y = element_text(size = 10)
+  )
+```
+
+The enrichment of TNF-α signaling via NF-κB and inflammatory response pathways is consistent with the established role of inflammation in atherosclerosis.^2^ However, because the expression measurements were obtained from whole blood, differences in circulating immune cell proportions may also contribute to the observed enrichment. These findings provide additional biological context for examining the three inflammation-related candidate genes, *S100A8*, *S100A12*, and *CLEC4E*, in the following analysis.
+
+#### Expression of the three-gene panel
+
+The three panel genes showed different patterns across the clinical groups. Median **S100A8** expression was similar across all three groups. Median **S100A12** expression was highest in stable angina and lowest in myocardial infarction. Median **CLEC4E** expression was higher in both CAD subgroups than in controls, with the highest median in stable angina. These subgroup comparisons were descriptive.
+
+**Figure 5. Expression of S100A8, S100A12, and CLEC4E by clinical group.** Points represent individual participants, and the horizontal line within each box marks the subgroup median.
+
+```{r}
+# Calculate the group medians described in the text.
+aggregate(cbind(S100A8, S100A12, CLEC4E) ~ group,
+          data = panel_data, FUN = median)
+
+ggplot(panel_plot_data, aes(x = Group, y = Expression, color = Group)) +
+  geom_boxplot(outlier.shape = NA) +
+  geom_jitter(width = 0.12, height = 0) +
+  facet_wrap(~ Gene, scales = "free_y") +
+  labs(x = NULL, y = "Centered log2 expression") +
+  theme_bw() +
+  theme(legend.position = "none",
+        axis.text.x = element_text(angle = 25, hjust = 1))
+```
+
+### Classification performance
+
+Using the three-gene panel, logistic regression achieved a held-out AUC of **0.615**, while random forest achieved an AUC of **0.497**, approximately the chance benchmark of 0.50. At a classification threshold of 0.50, logistic regression correctly identified **9 of 13 CAD cases** and **7 of 11 controls**. Random forest correctly identified **8 of 13 CAD cases** and **6 of 11 controls**.
+
+**Table 3. Leave-one-out classification performance**
+
+| Model               | ROC AUC | Sensitivity | Specificity | Correctly classified |
+|---------------|---------------|---------------|---------------|---------------|
+| Logistic regression | 0.615   | 69.2%       | 63.6%       | 16/24                |
+| Random forest       | 0.497   | 61.5%       | 54.5%       | 14/24                |
+
+```{r}
+# Rows show the observed diagnosis and columns show the predicted class.
+logistic_cm <- table(
+  Observed = panel_data$cad,
+  Predicted = factor(logistic_class, levels = c("Control", "CAD"))
+)
+
+forest_cm <- table(
+  Observed = panel_data$cad,
+  Predicted = factor(forest_class, levels = c("Control", "CAD"))
+)
+
+logistic_cm
+forest_cm
+
+data.frame(
+  Model = c("Logistic regression", "Random forest"),
+  AUC = round(c(as.numeric(auc(logistic_roc)),
+                as.numeric(auc(forest_roc))), 3),
+  Sensitivity = round(c(logistic_cm["CAD", "CAD"] / sum(logistic_cm["CAD", ]),
+                        forest_cm["CAD", "CAD"] / sum(forest_cm["CAD", ])), 3),
+  Specificity = round(c(logistic_cm["Control", "Control"] / sum(logistic_cm["Control", ]),
+                        forest_cm["Control", "Control"] / sum(forest_cm["Control", ])), 3),
+  Correct = c(sum(diag(logistic_cm)), sum(diag(forest_cm)))
+)
+```
+
+**Figure 6. ROC curves for the three-gene panel.** Each curve uses one held-out prediction per participant. The diagonal represents chance discrimination.
+
+```{r}
+plot(logistic_roc, col = "blue", lwd = 2, legacy.axes = TRUE,
+     main = "Leave-one-out ROC curves")
+lines(forest_roc, col = "darkorange", lwd = 2)
+
+legend("bottomright",
+       legend = c("Logistic regression", "Random forest"),
+       col = c("blue", "darkorange"), lwd = 2, bty = "n")
+```
+
+#### Summary of findings
+
+The probe-level differential expression analysis identified 29 probes significantly associated with CAD after multiple-testing correction. Pathway enrichment analysis identified 29 significantly enriched Hallmark gene sets, with TNF-α signaling via NF-κB showing the strongest positive enrichment. Other enriched pathways included mTORC1 signaling, hypoxia, and inflammatory response, suggesting that CAD-associated expression differences involve multiple biological processes. The three-gene panel provided modest discrimination with logistic regression and approximately chance-level discrimination with random forest. Together, these findings suggest that CAD-associated expression differences were detectable at both the individual probe and pathway levels, although the selected three genes provided limited information for predicting CAD status in held-out participants.
+
+## Conclusion {#sec-conclusion}
+
+This study examined whether whole-blood gene expression differed between participants with coronary artery disease (CAD) and asymptomatic controls in GSE42148.^1^ Of the 42,405 microarray probes tested, 29 met the false discovery rate threshold of 0.05. Nineteen probes showed higher expression in CAD cases and ten showed lower expression. Despite these differences, the clinical groups overlapped in the principal component analysis and hierarchical clustering, suggesting that the largest sources of expression variation did not clearly separate CAD cases from controls.
+
+Gene set enrichment analysis further identified 29 of 50 Hallmark gene sets as significantly enriched. TNF-α signaling via NF-κB showed the strongest positive enrichment (NES = 2.89), alongside other pathways related to inflammatory responses, cellular signaling, and metabolism. These findings are consistent with the established role of inflammation in atherosclerosis^2^ and demonstrate how pathway analysis can provide additional biological context for individual gene expression differences.
+
+The prespecified *S100A8*, *S100A12*, and *CLEC4E* panel showed limited predictive performance. In leave-one-out cross-validation, logistic regression achieved an AUC of 0.615, while random forest achieved an AUC of 0.497, approximately the chance benchmark. Expression patterns also differed between CAD subgroups. For example, median *S100A12* expression was higher in stable angina and lower in myocardial infarction relative to controls. Combining these two clinical presentations may therefore obscure subgroup-specific expression patterns and contribute to the limited classification performance.
+
+Interpretation is limited by the small sample size, single-cohort design, and use of whole blood, where differences in immune cell proportions can influence measured gene expression and pathway enrichment.^6^ Future studies could incorporate larger independent cohorts, account for blood cell composition, and investigate subgroup-specific expression patterns. Overall, this study identified CAD-associated expression differences at both the probe and pathway levels, particularly in inflammatory signaling, while highlighting the challenges of translating these biological associations into reliable individual-level disease predictions.
+
+## Reference {#sec-reference}
+
+\[1\] Arvind P, Shanker J. *Global gene expression profile of coronary artery disease in Asian Indians*. NCBI Gene Expression Omnibus. 2012. [Accession GSE42148](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE42148&utm_source=chatgpt.com).
+
+\[2\] Libby P. The changing landscape of atherosclerosis. *Nature*. 2021;592:524–533. [doi:10.1038/s41586-021-03392-8](https://doi.org/10.1038/s41586-021-03392-8).
+
+\[3\] National Heart, Lung, and Blood Institute. *Heart attack: Causes and risk factors*. [NHLBI](https://www.nhlbi.nih.gov/health/heart-attack/causes?utm_source=chatgpt.com).
+
+\[4\] National Heart, Lung, and Blood Institute. *Atherosclerosis* \[illustration\]. [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Atherosclerosis_2011.jpg?utm_source=chatgpt.com).
+
+\[5\] Arvind P, Jayashree S, Jambunathan S, Nair J, Kakkar VV. Understanding gene expression in coronary artery disease through global profiling, network analysis and independent validation of key candidate genes. *J Genet*. 2015;94(4):601–610. [doi:10.1007/s12041-015-0548-3](https://doi.org/10.1007/s12041-015-0548-3).
+
+\[6\] O’Connell GC, Wang J, Smothers C. Donor white blood cell differential is the single largest determinant of whole blood gene expression patterns. *Genomics*. 2023;115(6):110708. [doi:10.1016/j.ygeno.2023.110708](https://doi.org/10.1016/j.ygeno.2023.110708).
+
+\[7\] Ritchie ME, Phipson B, Wu D, et al. limma powers differential expression analyses for RNA-sequencing and microarray studies. *Nucleic Acids Res*. 2015;43(7):e47. [doi:10.1093/nar/gkv007](https://doi.org/10.1093/nar/gkv007).
+
+\[8\] Benjamini Y, Hochberg Y. Controlling the false discovery rate: A practical and powerful approach to multiple testing. *J R Stat Soc Series B*. 1995;57(1):289–300. [doi:10.1111/j.2517-6161.1995.tb02031.x](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x).
+
+\[9\] Rosenberg S, Elashoff MR, Lieu HD, et al. Whole blood gene expression testing for coronary artery disease in nondiabetic patients: Major adverse cardiovascular events and interventions in the PREDICT trial. *J Cardiovasc Transl Res*. 2012;5(3):366–374. [Table 6](https://pmc.ncbi.nlm.nih.gov/articles/PMC3349850/#Tab6). [pmc.ncbi.nlm.nih.gov](https://pmc.ncbi.nlm.nih.gov/articles/PMC3349850/?utm_source=chatgpt.com)
+
+\[10\] Breiman L. Random forests. *Mach Learn*. 2001;45:5–32. [doi:10.1023/A:1010933404324](https://doi.org/10.1023/A:1010933404324).
+
+\[11\] Robin X, Turck N, Hainard A, et al. pROC: An open-source package for R and S+ to analyze and compare ROC curves. *BMC Bioinformatics*. 2011;12:77. [doi:10.1186/1471-2105-12-77](https://doi.org/10.1186/1471-2105-12-77).
+
+\[12\] Subramanian A, Tamayo P, Mootha VK, et al. Gene set enrichment analysis: A knowledge-based approach for interpreting genome-wide expression profiles. *Proceedings of the National Academy of Sciences*. 2005;102(43):15545–15550. [doi:10.1073/pnas.0506580102](https://doi.org/10.1073/pnas.0506580102).
+
+\[13\] Liberzon A, Birger C, Thorvaldsdóttir H, et al. The Molecular Signatures Database (MSigDB) hallmark gene set collection. *Cell Systems*. 2015;1(6):417–425. [doi:10.1016/j.cels.2015.12.004](https://doi.org/10.1016/j.cels.2015.12.004).
+
+\[14\] Korotkevich G, et al. fgsea: Fast Gene Set Enrichment Analysis. *Bioconductor*. [doi:10.18129/B9.bioc.fgsea](https://doi.org/10.18129/B9.bioc.fgsea).
+
+**Generative AI was used to assist with brainstorming, code debugging, and grammar and syntax checking throughout this project.**
