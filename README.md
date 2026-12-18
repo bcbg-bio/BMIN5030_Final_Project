@@ -23,6 +23,8 @@ Supporting eligibility text is also retained to facilitate interpretation and ma
 - **Final Analysis Dataset:** `final_aav_analysis.csv` (508 interventional AAV trials with extraction fields and trial metadata) powers the report directly. This is located in the data folder.
 - **AACT Data Dictionary:** `aact_data_dictionary_2026-11-05.csv` documents the AACT schema and field definitions referenced across the project.
 
+**Rendering the Report:** From the project root directory, run `quarto render final_report.qmd --to html` in the Terminal. The report reads the finalized 508-trial analysis dataset located in `aav_outputs/final_aav_analysis.csv`. Reproducing the report does not require a running Ollama server, raw AACT database files, or rerunning the extraction pipelines. A rendered HTML version is also provided for convenience.
+
 ## Project Workflow
 
 1. **Cohort identification:** Integrate nine AACT relational tables using NCT identifiers and conduct a broad search for potentially relevant AAV trials.
