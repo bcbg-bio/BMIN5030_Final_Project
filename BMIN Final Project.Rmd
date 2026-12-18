@@ -1,0 +1,310 @@
+---
+title: "Chronic pain phenotypes and associations with TBI"
+subtitle: "BMIN5030 Final Project"
+output: html_document
+date: "2026-12-17"
+---
+
+#### Overview
+
+For the final project, I will be using the National Health Interview Survey (NHIS) data to conduct a cross-sectional study looking at traumatic brain injury (TBI) and chronic pain. I will use unsupervised machine learning to construct clustered phenotypes of chronic pain and investigate the association between identified phenotypes and TBI status.
+
+#### Introduction
+
+Concussion and traumatic brain injury (TBI) is estimated to affect 3% of Americans annually, and approximately 19-29% of adults report life-time history of concussion or TBI [1,2]. Despite the vast majority of these injuries being classified as mild, a substantial proportion of individuals go on to experience persistent symptoms beyond the expected window of recovery. One of the most commonly reported long-term sequelae of TBI is chronic pain, including headache and migraine, neck and back pain, musculoskeletal and widespread pain [3,4]. A study found the 51.5% of civilian TBI patients had chronic pain up to 6 months following the initial injury [5]. Some potential mechanisms for this outcome involve direct injury to neural structures involved in sensory processing, musculoskeletal injuries sustained concurrently to TBI, alterations in central pain modulation and nociception. Neurobiological evidence suggests that TBI may disrupt pain-modulating pathways through mechanisms such as neuroinflammation, increased permeability of the blood brain barrier, glial activation, central sensitization [6,7]. Importantly, chronic pain following TBI is associated with significant further functional and psychosocial consequences. Persistent pain is associated with depression, anxiety, post-traumatic stress symptoms, reduced sleep quality, impaired cognitive function and participation in daily activities. In a study comparing TBI patient outcomes between those with current, past, and no pain, TBI patients currently experiencing chronic pain had poorer functional outcomes than TBI patients who did not have a history of pain [5]. Thus, chronic pain itself as well as downstream comorbidities could compound existing burden of TBI-related disability and adversely affect TBI recovery. This study aims to investigate how certain types or patterns of chronic pain are associated with TBI, using data from the National Health Interview Survey (NHIS).
+
+#### Methods
+
+For this project, I used the NHIS dataset which is a nationally representative annual survey of households within the US, conducted by the Center for Disease Control and Prevention. The dataset has both core and rotating topics. Only in years 2023 and 2025 were questions about both TBI status and chronic pain asked, so those were the two years I harmonized and merged for this analysis. The survey oversamples minority groups (such as Black, Hispanic, and Asian American populations) and includes complex multistage survey weights for individual-level and strata-level. Within this dataset, TBI was assessed with the questions: “During the past 12 months, as a result of a blow or jolt to the head, have you been knocked out or lost consciousness, been dazed or confused, or had a gap in your memory?” and “During the past 12 months, as a result of a blow or jolt to the head, have you had headaches, sensitivity to light or noise, balance problems, or changes in mood or behavior?” A participant was considered to have a TBI if they answered “Yes” to either of these questions. Chronic pain questions was asked about pain in the last three months, severity, frequency, impact in daily activities, and location of pain. These questions had ordinal responses for frequency (never, some days, most days, every day) and severity (not at all, a little, a lot, somewhere in between a little and a lot). These responses were combined for frequency (0: never, some days; 1: most days, every day) and severity (0: not at all, a little; 1: a lot, somewhere in between a little and a lot) such that all pain outcomes were binary. The aim of this project was two-fold: 1) to create chronic pain phenotypes, 2) to associate chronic pain phenotypes with TBI status. For aim 1, I used latent class analysis (LCA) for clustering instead of principal component analysis (PCA) since my pain variables were all categorical. Instead of calculating and minimizing distance between observations like in PCA, LCA calculates the probability of an observation being classified into each class. LCA is conducted using the “poLCA” package. For model selection, I fit models with 2-6 classes and compared the BIC and maximum posterior probability for each model and selected the model that had the best joint performance. Each observation was then assigned to the class or pain phenotype with the highest probability. For aim 2, I assessed the association between TBI and each pain phenotype. I first applied survey weights to the overall NHIS dataset using the “survey” package. Then I conducted multinomial regression on the weighted data using “VGAM” and “svyVGAM” packages. Finally, I conducted a subgroup analysis of only participants with TBI, comparing pain phenotypes to mechanism of injury (sport-related vs other mechanism).
+
+```{r Load libraries, include=FALSE}
+library(dplyr)
+library(purrr)
+library(tidyr)
+library(tibble)
+library(gtsummary)
+library(poLCA)
+library(survey)
+library(VGAM)
+library(svyVGAM)
+library(ggplot2)
+
+setwd('/Users/elainelo/Desktop/Y1/Fall 2026/BMIN5030 Data Science for BMI/Final Project')
+adult23 <- read.csv('/Users/elainelo/Desktop/Y1/Fall 2026/BMIN5030 Data Science for BMI/Final Project/adult23csv/adult23.csv')
+adult25 <- read.csv('/Users/elainelo/Desktop/Y1/Fall 2026/BMIN5030 Data Science for BMI/Final Project/adult25csv/adult25.csv')
+```
+
+```{r Clean data}
+# Subset by column to merge
+cols <- c("PPSU", "PSTRAT", "WTFA_A",
+          "TBILCDCMG_A", "TBIHLSBMC_A", "TBISPORT_A", "TBILEAGUE_A", "TBIEVAL_A",
+          "AGEP_A", "RACEALLP_A", "SEX_A", "HISP_A", "EDUCP_A",
+          "PAIFRQ3M_A", "PAIAMNT_A", "PAIWKLM3M_A", "PAIAFFM3M_A", 
+          "PAIBACK3M_A", "PAIULMB3M_A", "PAILLMB3M_A", "PAIHDFC3M_A", "PAIAPG3M_A", "PAITOOTH3M_A")
+nhis23 <- adult23 |>
+  dplyr::select(all_of(cols))
+nhis25 <- adult25 |>
+  dplyr::select(all_of(cols))
+nhis <- bind_rows(nhis23, nhis25)
+
+# Rename/clean/label
+nhis <- nhis |>
+  mutate(pooled_weight = WTFA_A/2,
+         id = row_number(), 
+         TBI = ifelse((TBILCDCMG_A==1 | TBIHLSBMC_A==1), 1, 0),
+         TBI_SPORT = ifelse(TBISPORT_A==1, 1, 0),
+         RACE = case_when(
+           RACEALLP_A == 1 ~ "White",
+           RACEALLP_A == 2 ~ "Black/AA",
+           RACEALLP_A == 3 ~ "Asian",
+           RACEALLP_A >= 4 ~ "Other"),
+         RACE = relevel(factor(RACE), ref="White"),
+         ETHN = ifelse(HISP_A==1, 1, 0),
+         GENDER = case_when(
+           SEX_A == 1 ~ "Male",
+           SEX_A == 2 ~ "Female",
+           SEX_A >= 3 ~ "Other"),
+         GENDER = relevel(factor(GENDER), ref="Male"),
+         PAIN_FREQ = ifelse(PAIFRQ3M_A %in% c(2, 3, 4), 1, 0),
+         PAIN_AMT_high = ifelse(PAIAMNT_A==2, 1, 0),
+         PAIN_AMT_high = ifelse(is.na(PAIN_AMT_high), 0, PAIN_AMT_high),
+         PAIN_AMT_med = ifelse(PAIAMNT_A==3, 1, 0),
+         PAIN_AMT_med = ifelse(is.na(PAIN_AMT_med), 0, PAIN_AMT_med),
+         PAIN_LIM = ifelse(PAIWKLM3M_A %in% c(2, 3, 4), 1, 0),
+         PAIN_FAMIMP = ifelse(PAIAFFM3M_A %in% c(2, 3, 4), 1, 0),
+         PAIN_BACK = ifelse(PAIBACK3M_A %in% c(3, 4), 1, 0),
+         PAIN_HAND = ifelse(PAIULMB3M_A %in% c(3, 4), 1, 0),
+         PAIN_HIPS = ifelse(PAILLMB3M_A %in% c(3, 4), 1, 0),
+         PAIN_HEAD = ifelse(PAIHDFC3M_A %in% c(3, 4), 1, 0),
+         PAIN_ABD = ifelse(PAIAPG3M_A %in% c(3, 4), 1, 0),
+         PAIN_TOOTH = ifelse(PAITOOTH3M_A %in% c(3, 4), 1, 0))
+```
+
+```{r Prepare dataset for LCA clustering}
+lca_data <- nhis |>
+  filter(PAIN_FREQ == 1) |>
+  dplyr::select(id, PAIN_FREQ, PAIN_AMT_high, PAIN_AMT_med, PAIN_LIM, PAIN_FAMIMP,
+         PAIN_BACK,PAIN_HAND, PAIN_HIPS, PAIN_HEAD, PAIN_ABD, PAIN_TOOTH) |>
+  #poLCA requires binarized variables to be 1/2 instead of 0/1
+  mutate(PAIN_AMT_high = PAIN_AMT_high + 1,
+         PAIN_AMT_med = PAIN_AMT_med + 1,
+         PAIN_LIM = PAIN_LIM + 1,
+         PAIN_FAMIMP = PAIN_FAMIMP + 1,
+         PAIN_BACK = PAIN_BACK + 1,
+         PAIN_HAND = PAIN_HAND + 1,
+         PAIN_HIPS = PAIN_HIPS + 1,
+         PAIN_HEAD = PAIN_HEAD + 1,
+         PAIN_ABD = PAIN_ABD + 1,
+         PAIN_TOOTH = PAIN_TOOTH + 1)
+```
+
+```{r LCA model selection}
+# Formula
+lca_formula <- cbind(PAIN_AMT_high, PAIN_AMT_med, PAIN_LIM, PAIN_FAMIMP,
+                     PAIN_BACK,PAIN_HAND, PAIN_HIPS, PAIN_HEAD, PAIN_ABD, PAIN_TOOTH) ~ 1
+
+# Fit models with different numbers of classes (2-6)
+set.seed(5030)
+lca_models <- map(2:6,
+  ~ poLCA(lca_formula,
+          data = lca_data,
+          nclass = .x,
+          na.rm=TRUE, 
+          nrep = 20, #repeat 20 times to find global maximum
+          maxiter = 1000, #default=1000
+          verbose=FALSE)) #FALSE: do not show iteration output
+
+# Name each model
+names(lca_models) <- paste0("Class_", 2:6)
+
+# Check LCA model fit
+model_fit <- map2_dfr(
+  lca_models,
+  2:6,
+  ~ data.frame(
+    Classes = .y,
+    LogLik = .x$llik,
+    AIC = .x$aic,
+    BIC = .x$bic,
+    Entropy = poLCA::poLCA.entropy(.x)
+  ))
+model_fit
+
+# Choosing class = 3 because BIC is low and all classes >10%
+```
+
+```{r Final LCA model}
+# Select final LCA class size
+lca_final <- lca_models[["Class_3"]]
+
+# Show pain characteristics by class
+pain_profiles <- map_dfr(
+  names(lca_final$probs),
+  function(variable) {
+    data.frame(
+      Variable = variable,
+      Class = seq_len(nrow(lca_final$probs[[variable]])),
+      Probability_Yes = lca_final$probs[[variable]][,2]
+    )}) |>
+  tidyr::pivot_wider(names_from = Class,
+              values_from = Probability_Yes)
+
+# Assign individuals to most likely phenotype
+lca_data <- lca_data |>
+  mutate(phenotype = factor(lca_final$predclass),
+         max_posterior = apply(lca_final$posterior, 1, max))
+
+# Check the max posterior is not too low (meaning classification is uncertain)
+summary(lca_data$max_posterior)
+```
+
+```{r Apply survey weights}
+# Merge phenotype assignments back to main dataset
+nhis <- left_join(nhis, 
+                  lca_data[, c("id", "phenotype", "max_posterior")],
+                  by = "id")
+
+# Apply survey design
+nhis_weighted <- svydesign(
+  id = ~PPSU,
+  strata = ~PSTRAT,
+  weights = ~pooled_weight,
+  data = nhis,
+  nest = TRUE)
+```
+
+```{r Fit model}
+# Restrict analysis to only individuals with assigned pain phenotype
+phenotype_weighted <- subset(nhis_weighted,
+                             !is.na(phenotype))
+
+# Fit multinomial regression model
+model_phenotype <- svy_vglm(
+  phenotype ~ TBI + AGEP_A + GENDER + RACE + ETHN,
+  family = multinomial(refLevel = 2),
+  design = phenotype_weighted
+)
+summary(model_phenotype)
+
+# Model results
+model_results <- summary(model_phenotype)$coeftable |>
+  as.data.frame() |>
+  tibble::rownames_to_column("Variable") |>
+  mutate(
+    RRR = exp(Coef),
+    CI_lower = exp(Coef - 1.96*SE),
+    CI_upper = exp(Coef + 1.96*SE),
+    'RRR (95% CI)' = sprintf("%.2f (%.2f-%.2f)",
+                             RRR, CI_lower, CI_upper),
+    Outcome = sub(".*:", "", Variable),
+    Variable = sub(":.*", "", Variable))
+```
+
+```{r Sport-related TBI}
+# Subset to TBI only
+sport_weighted <- subset(nhis_weighted, (!is.na(phenotype) & !is.na(TBI_SPORT) & GENDER!="Other"))
+
+# Fit multinomial regression model
+model_sport <- svy_vglm(
+  phenotype ~ TBI_SPORT + AGEP_A + GENDER + RACE + ETHN,
+  family = multinomial(refLevel = 2),
+  design = sport_weighted
+)
+summary(model_sport)
+
+# Model results
+sport_results <- summary(model_sport)$coeftable |>
+  as.data.frame() |>
+  rownames_to_column("Variable") |>
+  mutate(
+    RRR = exp(Coef),
+    CI_lower = exp(Coef - 1.96*SE),
+    CI_upper = exp(Coef + 1.96*SE),
+    'RRR (95% CI)' = sprintf("%.2f (%.2f-%.2f)",
+                             RRR, CI_lower, CI_upper),
+    Outcome = sub(".*:", "", Variable),
+    Variable = sub(":.*", "", Variable))
+```
+
+#### Results
+
+Of the LCA models, I selected the one with three pain phenotypes. From the cluster profile, the phenotypes can be described as 1: high severity, high impact; 2: low severity, low impact; 3: moderate severity, moderate impact. The second group had the highest prevalence, so it was selected as the reference category for multinomial regression. From the multinomial regression models, we see that TBI status is significantly associated with pain phenotypes, with RRR=4.98 for the comparison between group 1 (high pain) and 2 (low pain) and RRR=2.59 for the comparison between group 3 (moderate pain) and group 2 (low pain). The subgroup analysis found that there was also a difference in TBI injury mechanism and pain phenotype. Those with sport related TBIs had RRR=0.41 when comparing groups 1 (high pain) and 2 (low pain), and RRR=0.61 when comparing groups 3 (moderate pain) and 2 (low pain).
+
+```{r}
+# Unweighted NHIS descriptive stats
+nhis |>
+  tbl_summary(
+    by = TBI,
+    include = c(AGEP_A, RACE, ETHN, GENDER, PAIN_FREQ, PAIN_AMT_high, PAIN_AMT_med, PAIN_LIM, PAIN_FAMIMP, PAIN_BACK, PAIN_HAND, PAIN_HIPS, PAIN_HEAD, PAIN_ABD, PAIN_TOOTH)
+  ) |>
+  add_overall() |>
+  bold_labels()
+```
+
+```{r}
+# Pain profiles
+pain_profiles
+```
+
+```{r}
+# Weighted NHIS descriptive statistics
+nhis_weighted |>
+  tbl_svysummary(
+    by = TBI,
+    include = c(AGEP_A, RACE, ETHN, GENDER, PAIN_FREQ, PAIN_AMT_high, PAIN_AMT_med, PAIN_LIM, PAIN_FAMIMP, PAIN_BACK, PAIN_HAND, PAIN_HIPS, PAIN_HEAD, PAIN_ABD, PAIN_TOOTH)
+  ) |>
+  add_overall() |>
+  bold_labels()
+```
+
+```{r Forest plot}
+model_results |>
+  filter(Variable != "(Intercept)")
+ggplot(model_results,
+       aes(x=RRR, y=Variable)) +
+  geom_point(size = 2.5) +
+  geom_errorbarh(
+    aes(xmin = CI_lower, xmax = CI_upper),
+    height = 0.2) +
+  geom_vline(xintercept = 1,
+             linetype = "dashed",
+             color = "grey50") +
+  facet_wrap(~Outcome) +
+  labs(x = "Relative Risk Ratio (95% CI)",
+       y = NULL,
+       title = "Adjust multinomial regression results, comparing chronic pain phenotypes") + 
+  theme_minimal()
+```
+
+```{r Subgroup forest plot}
+sport_results |>
+  filter(Variable != "(Intercept)")
+ggplot(sport_results,
+       aes(x=RRR, y=Variable)) +
+  geom_point(size = 2.5) +
+  geom_errorbarh(
+    aes(xmin = CI_lower, xmax = CI_upper),
+    height = 0.2) +
+  geom_vline(xintercept = 1,
+             linetype = "dashed",
+             color = "grey50") +
+  facet_wrap(~Outcome) +
+  labs(x = "Relative Risk Ratio (95% CI)",
+       y = NULL,
+       title = "Subgroup analysis: sport-related TBI vs other mechanism of injury") + 
+  theme_minimal()
+```
+
+#### Conclusion
+
+There is heterogeneity in chronic pain symptoms, TBI, and the association between the two diseases. TBI is significantly associated with more severe pain phenotypes, which is consistent with work in the literature. Interestingly, headaches/migraines were not the most prominent pain characteristic that was associated with TBI, supporting the idea that TBI can have multi-system effects and consequences. For my next steps, I’d like to identify TBI patients with high risk for developing chronic pain so that they can be more promptly referred to specialty clinics, which may improve functional recovery. This association should also be replicated in a longitudinal dataset since NHIS is cross-sectional and runs the risk of reverse causality.
+
+#### Citations
+
+1.  Waltzman, Dana, Lindsey I. Black, Jill Daugherty, Alexis B. Peterson, and Benjamin Zablotsky. “Prevalence of Traumatic Brain Injury among Adults and Children.” Annals of Epidemiology 103 (March 2025): 40–47. <https://doi.org/10.1016/j.annepidem.2025.02.005>.
+2.  Daugherty, Jill, Alexis Peterson, Lindsey Black, and Dana Waltzman. “Summary of the Centers for Disease Control and Prevention’s Self-Reported Traumatic Brain Injury Survey Efforts.” Journal of Head Trauma Rehabilitation 40, no. 1 (2025): E1–12. <https://doi.org/10.1097/HTR.0000000000000975>.
+3.  Papic, Christopher, Josephine Wyborn, Regina Schultz, Annette Kifley, Ian D. Cameron, and Grahame Simpson. “Prevalence, Predictors, and Treatment of Chronic Pain after Complicated Mild to Severe Traumatic Brain Injury: A Systematic Review and Meta-Analysis.” Pain 167, no. 3 (2026): 528–50. <https://doi.org/10.1097/j.pain.0000000000003831>.
+4.  Grandhi, Ramesh, Samon Tavakoli, Catherine Ortega, and Maureen Simmonds. “A Review of Chronic Pain and Cognitive, Mood, and Motor Dysfunction Following Mild Traumatic Brain Injury: Complex, Comorbid, and/or Overlapping Conditions?” Brain Sciences 7, no. 12 (2017): 160. <https://doi.org/10.3390/brainsci7120160>.
+5.  Harrison-Felix, Cynthia, Mitch Sevigny, Cynthia L. Beaulieu, et al. “Characterization and Treatment of Chronic Pain After Traumatic Brain Injury—Comparison of Characteristics Between Individuals With Current Pain, Past Pain, and No Pain: A NIDILRR and VA TBI Model Systems Collaborative Project.” Journal of Head Trauma Rehabilitation 39, no. 1 (2024): 5–17. <https://doi.org/10.1097/HTR.0000000000000910>.
+6.  Irvine, Karen-Amanda, and J. David Clark. “Chronic Pain After Traumatic Brain Injury: Pathophysiology and Pain Mechanisms.” Pain Medicine 19, no. 7 (2018): 1315–33. <https://doi.org/10.1093/pm/pnx153>.
+7.  Khoury, Samar, Julia Segal, Marc Parisien, et al. “Post-Concussion Symptoms and Chronic Pain after Mild Traumatic Brain Injury Are Modulated by Multiple Locus Effect in the BDNF Gene through the Expression of Antisense: A Pilot Prospective Control Study.” Canadian Journal of Pain 1, no. 1 (2017): 112–26. <https://doi.org/10.1080/24740527.2017.1362942>.
