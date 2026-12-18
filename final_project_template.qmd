@@ -1,7 +1,7 @@
 ---
-title: "Your Title"
+title: "Role of cholestrol metabolism in anti-tumor immunity in melanoma"
 subtitle: "BMIN5030 Final Project"
-author: "FirstName LastName"
+author: "Vaibhav Jain"
 format: html
 editor: visual
 number-sections: true
@@ -14,22 +14,34 @@ Use this template to complete your project throughout the course. Your Final Pro
 
 ## Overview {#sec-overview}
 
-Give a brief a description of your project and its goal(s), what data you are using to complete it, and what two faculty/staff in different fields you have spoken to about your project with a brief summary of what you learned from each person. Include a link to your final project GitHub repository.
-
-## Introduction {#sec-introduction}
-
-Describe the problem addressed, its significance, and some background to motivate the problem. This should extend what is in the @sec-overview.
-
-Explain why your problem is interdisciplinary, what fields can contribute to its understanding, and incorporate background related to what you learned from meeting with faculty/staff.
+Cutaneous melanoma is an aggressive form of skin cancer. in this study we aim to see how cholesterol regulation differs between tumor and healthy cells, we analyzed single-cell RNA-seq data from 32 melanoma tumors (7,186 cells; Jerby-Arnon et al., GSE115978) in immunotherapy treated patients. Pre-clinincal data from my lab indicates that cholesterol metabolism could mitigate anti-tumor immune response, thereby leading to immunotherapy resistance in melanoma. We therefore interrogated this publicly available dataset of melanoma patients treated with anti-PD-1 immunotherapy and compared the expression of cholesterol uptake (e.g., *LDLR*), synthesis (e.g., *HMGCR*, *SREBF2*) and efflux (e.g., *ABCA1*) genes between malignant and non-malignant cells, and between tumors from responders and non-responders.
 
 ## Methods {#sec-methods}
 
-Describe the data used and general methodological approach used to address the problem described in the @sec-introduction. Subsequently, incorporate full R code necessary to retrieve and clean data, and perform analysis. Be sure to include a description of code so that others (including your future self) can understand what you are doing and why.
+This project used the publicly available single-cell RNA-sequencing dataset GSE115978, which includes gene expression data and cell annotations from melanoma tumors. The dataset was processed and analyzed in R using Seurat version 5. Quality control, normalization, dimensionality reduction, PCA, UMAP visualization, and clustering were performed to examine cellular populations and confirm the consistency of the available cell annotations.
+
+A curated 40-gene LDLR/SREBP-related gene set was used to evaluate cholesterol metabolism, of which 38 genes were present in the dataset. Gene expression scores were calculated using AddModuleScore to assess the overall activity of the pathway, SREBP-related target genes alone, and LDLR expression separately. This allowed us to distinguish cholesterol synthesis-related activity from cholesterol uptake through LDLR.
+
+Malignant cells were compared with different non-malignant cell populations using the Wilcoxon rank-sum test, with Benjamini-Hochberg correction applied to account for multiple comparisons. Rank-biserial effect sizes were also calculated to assess the magnitude and direction of differences. To account for differences between individual patients and avoid treating every cell as an independent biological replicate, a paired pseudobulk analysis was performed across 22 patients using the Wilcoxon signed-rank test. Differences between treatment groups were evaluated using the Kruskal-Wallis test. All analyses were performed using scripted workflows in R, with a fixed random seed of 123 to ensure reproducibility.
 
 ## Results {#sec-results}
 
-Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
+**1. Cell clustering supported the original annotations.**
+
+The analysis identified 19 clusters that clearly separated malignant cells from immune and stromal populations, suggesting that the dataset was suitable for comparing these cell types.
+
+**2. Malignant cells showed increased cholesterol synthesis-related activity.**
+
+Malignant cells had significantly higher SREBP-related gene expression scores than all non-malignant cell populations. The differences were statistically significant, with FDR values ranging from 1.5 × 10⁻⁴ to 3.1 × 10⁻¹⁵⁶ and effect sizes between +0.22 and +0.64. The same trend was observed across most patients, and the paired patient-level analysis confirmed the difference (p = 4.8 × 10⁻⁷, n = 22).
+
+**3. LDLR expression was lower in malignant cells.**
+
+Interestingly, LDLR expression was lower in malignant cells than in all eight non-malignant cell populations. This difference was also significant in the patient-level analysis (p = 8.1 × 10⁻⁵), suggesting that melanoma cells may rely less on cholesterol uptake and more on their own cholesterol synthesis.
+
+**4. The metabolic pattern was not significantly associated with treatment status.**
+
+The SREBP-related activity remained relatively consistent between tumors collected before and after immune checkpoint inhibitor treatment. No significant difference was observed between these groups (p = 0.16), suggesting that this metabolic pattern may be a baseline feature of melanoma rather than a response to treatment.
 
 ## Conclusion
 
-This the conclusion. The @sec-results can be invoked here.
+Overall, these preliminary findings suggest that malignant melanoma cells have increased cholesterol metabolism-related activity while showing lower LDLR expression compared with surrounding non-malignant cells. This may indicate a shift toward endogenous cholesterol production rather than cholesterol uptake. These findings provide a potential metabolic explanation for why targeting cholesterol and sphingolipid pathways may improve immunotherapy response. Further studies could explore whether this metabolic pattern can help identify tumors that are more likely to respond to immunotherapy in melanoma.
