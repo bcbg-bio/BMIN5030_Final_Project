@@ -12,21 +12,41 @@ Using only publicly available data, I built three tract-level TCE exposure measu
 - **Superfund:** distance from each tract's population-weighted center to the nearest Superfund site with TCE as a contaminant of concern (EPA SEMS, via the Envirofacts API)
 - **Air:** modeled TCE exposure concentrations from EPA's 2020 AirToxScreen
 
-The outcome is the percentage of adults aged 18-64 reporting a cognitive difficulty in the American Community Survey (2018-2022). Analyses include descriptive comparisons of exposed and unexposed tracts, nested linear regression adjusting for social vulnerability and urbanicity, county fixed effects, and spatial error models.
+The outcome is the percentage of adults aged 18-64 reporting a cognitive difficulty in the American Community Survey (2018-2022), from table B18104. The analytic sample is 3,378 of Pennsylvania's 3,445 tracts.
 
-**Main finding:** none of the three exposure measures was associated with higher cognitive difficulty after adjustment. Crude associations were explained by social vulnerability and by differences between counties. Exposure itself was unevenly distributed: tracts with TCE detected in water were more urban, more racially and ethnically diverse, and had more poverty. A planned next step is a phenome-wide association study (PheWAS) linking these exposure measures to Penn Medicine BioBank participants.
+## What the analysis does
+
+1. **Validates the exposure measures** against the Superfund list before testing any health association, since a null result is uninterpretable if the exposure variables are noise.
+2. **Compares exposed and unexposed tracts** on social vulnerability and urbanicity (Table 1).
+3. **Fits nested weighted regressions** for each exposure: crude, plus social vulnerability, plus urbanicity, then all three exposures together, with heteroskedasticity-robust standard errors.
+4. **Tests the surviving association** with county fixed effects, so tracts are compared only against others in their own county.
+5. **Accounts for spatial dependence** with a queen-contiguity spatial error model.
+6. **Drops the linearity assumption** with a random forest fitted with and without the exposures, validated by spatial block cross-validation.
+
+## Main findings
+
+**No association between TCE exposure and cognitive difficulty.** None of the three measures predicted higher cognitive difficulty after adjustment. Crude associations were explained by social vulnerability and by differences between counties: the Superfund distance estimate fell from 0.38 to 0.07 percentage points (p = 0.74) once county fixed effects were added. The exposures alone explained under 1% of the variation between tracts; social and economic conditions explained about 37%. A random forest with spatial block cross-validation reached the same conclusion without assuming linearity (RMSE 3.274 without the exposures, 3.275 with them).
+
+**The exposure measures work.** Within 1 km of a TCE Superfund site, 88% of water monitoring sites ever detected TCE; beyond 10 km, 1.4% did. Every result above the 5 µg/L drinking water standard was within 5 km of a site. The null result is therefore a limitation of the outcome and the scale, not of the exposure data.
+
+**Airborne TCE comes from operating industry, not legacy sites.** Pennsylvania's three modeled air hotspots do not coincide with Superfund sites. They sit on three operating facilities that together reported 86 tons of TCE released in 2020. This distinction matters for interpretation: AirToxScreen models outdoor air from a reported emissions inventory that contains no Superfund sites, so the vapor intrusion pathway is outside its scope by construction.
+
+**Exposure is unevenly distributed.** Tracts with TCE detected in water were far more urban (median 3,134 vs 78 people per km²), more racially and ethnically diverse (33% vs 9% minority), and had more poverty and unemployment than monitored tracts without a detection.
+
+A planned next step is a phenome-wide association study (PheWAS) linking these tract-level exposure measures to Penn Medicine BioBank participants, testing diagnosed conditions rather than a survey measure.
 
 ## Repository contents
 
 | File or folder | Description |
 |---|---|
-| `final_project_draft6.qmd` | The full report: data retrieval, cleaning, exposure construction, analysis, and write-up. All code is in this file. |
-| `final_project_draft6.html` | Rendered report |
-| `final_project.R` | Earlier standalone script for the Superfund and AirToxScreen exposures. Its code is now in the `.qmd`; kept for reference only. |
+| `tce_cognitive_difficulty_pa.qmd` | The full report: data retrieval, cleaning, exposure construction, analysis, and write-up. All code is in this file. |
+| `tce_cognitive_difficulty_pa.html` | Rendered report, self-contained |
+| `final_project.R` | Earlier standalone script for the Superfund and AirToxScreen exposures. Superseded by the `.qmd`; kept for reference only. |
 | `data/raw/` | Downloaded source data and cached query results (created on first render; see below) |
 | `data/processed/` | Tract-level outputs: exposure measures, the analytic dataset, and the AirToxScreen facility table |
-| `output/figures/` | Saved figures |
 | `README.md` | This file |
+
+The report is organized as Overview, Introduction, Methods, Results, Conclusion, References, and an appendix holding the data-validation checks.
 
 ## Data sources
 
@@ -48,7 +68,8 @@ No individual-level or protected health data are included in this repository.
    ```r
    install.packages(c("tidyverse", "sf", "tigris", "tidycensus", "dataRetrieval",
                       "ggspatial", "readxl", "janitor", "gtsummary", "sandwich",
-                      "lmtest", "broom", "spdep", "spatialreg", "knitr"),
+                      "lmtest", "broom", "spdep", "spatialreg", "knitr",
+                      "tidymodels", "spatialsample", "ranger"),
                     type = "binary")
    ```
 
@@ -60,9 +81,11 @@ No individual-level or protected health data are included in this repository.
 
    Restart R afterward. The key is stored in your `.Renviron` file and should never be committed to the repository.
 
-3. **Open the RStudio project** and render `final_project_draft5.qmd` (Ctrl+Shift+K).
+3. **Open the RStudio project** and render `tce_cognitive_difficulty_pa.qmd` (Ctrl+Shift+K).
 
-The first render downloads all source data and may take several minutes. Every download and query result is saved under `data/raw/` and `data/processed/`, and later renders read the saved copies instead of downloading again. To refresh a data source, delete its saved file and render again.
+The first render downloads all source data and may take several minutes; the spatial error model and the random forest are the slowest steps. Every download and query result is saved under `data/raw/` and `data/processed/`, and later renders read the saved copies instead of downloading again. To refresh a data source, delete its saved file and render again.
+
+Note that `tidymodels_prefer()` in the machine learning section activates the `conflicted` package. Calls that would otherwise be ambiguous are namespace-qualified (`dplyr::lag`, `base::intersect`) so that chunks run correctly in any order.
 
 ## Notes on data files and Git
 
@@ -70,6 +93,10 @@ Some downloaded files are large (the unzipped AirToxScreen Region 3 file in part
 
 ```
 data/raw/
+.Renviron
+.Rhistory
+.RData
+*_files/
 ```
 
 The smaller tract-level files in `data/processed/` can be committed so readers can inspect the results without rendering.
