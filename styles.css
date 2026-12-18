@@ -1,0 +1,11 @@
+.cell-output {
+  background-color: var(--bs-tertiary-bg, #f5f5f5);
+  border: 1px solid var(--bs-border-color, #e5e7eb);
+  border-radius: 8px;
+  padding: 16px;
+  margin: 16px 0;
+}
+
+.cell-code {
+  border-radius: 8px;
+}

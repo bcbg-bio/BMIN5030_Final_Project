@@ -1,0 +1,2011 @@
+---
+title: "Beyond Age, Sex, and BMI: Predicting Self-Reported Diabetes Using Lifestyle, Socioeconomic, and Healthcare Access Factors in BRFSS 2025"
+subtitle: "BMIN5030 Final Project"
+author: "Qijia Ge"
+format:
+  html:
+    css: styles.css
+    theme:
+      light: cosmo
+      dark: darkly
+    toc: true
+    toc-depth: 4
+    toc-expand: true
+    toc-location: left
+    code-fold: true
+    code-summary: "Show R code"
+    code-tools: true
+    embed-resources: true
+editor: visual
+number-sections: false
+---
+
+```{=html}
+<style id="bmin-report-layout">
+#quarto-document-content section.level2 + section.level2 {
+  border-top: 2px solid var(--bs-border-color, #adb5bd);
+  margin-top: 2.75rem;
+  padding-top: 1.2rem;
+}
+#quarto-document-content section.level3 + section.level3,
+#quarto-document-content section.level4 + section.level4 {
+  border-top: 1px solid var(--bs-border-color, #adb5bd);
+  margin-top: 2rem;
+  padding-top: 0.9rem;
+}
+#quarto-document-content details.variable-inventory {
+  border: 1px solid var(--bs-border-color, #adb5bd);
+  border-radius: 0.4rem;
+  padding: 0.65rem 0.9rem;
+  margin: 1rem 0;
+}
+#quarto-document-content details.variable-inventory > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#quarto-document-content figcaption { line-height: 1.45; }
+</style>
+```
+
+## 1. Overview {#sec-overview}
+
+This project used the [2025 Behavioral Risk Factor Surveillance System (BRFSS)](https://www.cdc.gov/brfss/annual_data/annual_2025.html?utm_source=chatgpt.com) to investigate whether lifestyle, socioeconomic, and healthcare-access characteristics improve classification of self-reported diagnosed diabetes beyond age, sex, and body mass index (BMI). Using 223,526 respondents with complete predictor information, we compared baseline logistic regression, expanded logistic regression, and XGBoost through five-fold cross-validation and held-out evaluation. We also examined whether incorporating BRFSS sampling weights during evaluation and model training affected predictive performance.
+
+On the held-out test set, adding lifestyle, socioeconomic, and healthcare-access predictors increased PR AUC from 0.2999 to 0.3676. XGBoost increased it further to 0.3789. The larger gain came from adding predictors.
+
+Feedback from the course teaching assistant highlighted the importance of accounting for BRFSS's complex sampling design. This motivated two additional analyses examining the effects of survey weighting during model evaluation and training.
+
+Following feedback from the course instructor, we also conducted a learning curve analysis to examine how training sample size influenced the relative performance of the three models.
+
+**GitHub repository:** [BMIN 5030 Final Project](https://github.com/JustinGE/BMIN5030_Final_Project)
+
+## 2. Introduction {#sec-introduction}
+
+Diabetes represents a major global public health challenge. According to the World Health Organization, the number of people living with diabetes increased from approximately 200 million in 1990 to 830 million in 2022 \[1\]. Although age and obesity are established predictors of diabetes, the disease is also associated with broader social and behavioral circumstances. Previous research has highlighted the importance of socioeconomic status, housing, food environments, and healthcare access in shaping diabetes-related outcomes \[2\]. Furthermore, limited healthcare access may reduce opportunities for diabetes detection, resulting in differences between underlying disease prevalence and reported diagnoses \[3\]. These observations motivate an investigation into whether incorporating information beyond conventional demographic and anthropometric characteristics improves diabetes classification.
+
+This project integrates epidemiology, social and behavioral science, health services research, and machine learning. Epidemiology provides a framework for interpreting population survey data, while social and behavioral science helps explain how individual circumstances relate to health behaviors. Health services research contributes an understanding of how healthcare accessibility may influence disease detection. From a computational perspective, comparing logistic regression with XGBoost allows us to investigate whether modeling nonlinear relationships and interactions provides additional predictive value. Feedback from the course teaching assistant regarding the BRFSS sampling design also motivated sensitivity analyses examining whether survey weighting affected our findings.
+
+## 3. Methods {#sec-methods}
+
+### 3.1 Data Preprocessing
+
+#### 3.1.1 Importing And Inspecting The Data
+
+We imported the full 2025 Behavioral Risk Factor Surveillance System (BRFSS) public-use dataset, which combines landline and cellphone survey responses, from the Centers for Disease Control and Prevention (CDC) \[4\]. Each row represents one survey respondent, and the columns include survey responses, calculated variables, and survey design information. Before selecting variables for analysis, we checked the dataset dimensions and reviewed the column names and descriptions.
+
+```{r}
+
+brfss_path <- "LLCP2025.XPT"
+file.exists(brfss_path)
+```
+
+```{r}
+
+brfss_full <- haven::read_xpt(brfss_path)
+
+data.frame(
+  Respondents = nrow(brfss_full),
+  Columns = ncol(brfss_full)
+)
+```
+
+<details class="variable-inventory">
+
+<summary>View the full variable inventory (283 variables)</summary>
+
+```{r}
+column_inventory <- data.frame(
+  Variable = names(brfss_full),
+  Description = vapply(brfss_full, function(column) {
+    label <- attr(column, "label")
+    if (is.null(label)) "" else label
+  }, character(1))
+)
+
+knitr::kable(
+  column_inventory,
+  row.names = FALSE,
+  caption = "Variables in the imported 2025 BRFSS dataset"
+)
+```
+
+</details>
+
+The imported dataset contained 356,158 respondents and 283 variables. Expand the variable inventory for the full list and descriptions.
+
+```{r}
+preview_columns <- c("DIABETE4", "_AGEG5YR", "SEXVAR", "_BMI5", "EXERANY2")
+
+knitr::kable(
+  head(brfss_full[, preview_columns]),
+  row.names = FALSE,
+  caption = "Example respondent records before preprocessing"
+)
+```
+
+#### 3.1.2 Inspecting The Diabetes Outcome
+
+We first examined `DIABETE4`, which records whether respondents report having been told by a healthcare professional that they have diabetes. We tabulated the original responses before creating a binary outcome because the survey distinguishes a diabetes diagnosis from pregnancy-only diabetes, prediabetes, and uncertain or missing responses.
+
+```{r}
+diabetes_response <- factor(
+  brfss_full$DIABETE4,
+  levels = c(1, 2, 3, 4, 7, 9),
+  labels = c(
+    "Yes",
+    "Yes, only during pregnancy",
+    "No",
+    "Prediabetes or borderline diabetes",
+    "Don't know / not sure",
+    "Refused"
+  )
+)
+
+diabetes_counts <- as.data.frame(
+  table(diabetes_response, useNA = "always")
+)
+names(diabetes_counts) <- c("Survey response", "Respondents")
+diabetes_counts$`Survey response` <- as.character(diabetes_counts$`Survey response`)
+diabetes_counts$`Survey response`[is.na(diabetes_counts$`Survey response`)] <- "Missing"
+
+knitr::kable(
+  diabetes_counts,
+  caption = "Unweighted counts of original diabetes survey responses"
+)
+```
+
+```{r}
+#| label: fig-original-diabetes-responses
+#| fig-cap: "Original diabetes survey responses before outcome recoding."
+
+ggplot2::ggplot(
+  diabetes_counts,
+  ggplot2::aes(
+    x = Respondents,
+    y = reorder(`Survey response`, Respondents)
+  )
+) +
+  ggplot2::geom_col(fill = "#287A8A") +
+  ggplot2::scale_x_continuous(labels = scales::label_comma()) +
+  ggplot2::labs(
+    title = "Most BRFSS respondents answered No to the diabetes question",
+    subtitle = "Original 2025 survey responses before recoding",
+    x = "Number of respondents (unweighted)",
+    y = NULL
+  ) +
+  ggplot2::theme_minimal()
+```
+
+#### 3.1.3 Defining The Binary Outcome
+
+We recoded `DIABETE4` into a binary outcome indicating whether respondents reported a diabetes diagnosis outside pregnancy. A response of “Yes” was coded as 1, while “No,” pregnancy-only diabetes, and prediabetes or borderline diabetes were coded as 0. Uncertain, refused, and missing responses were coded as missing and excluded from the modeling sample.
+
+```{r}
+brfss_model <- brfss_full |>
+  dplyr::mutate(
+    diabetes = dplyr::case_when(
+      DIABETE4 == 1 ~ 1L,
+      DIABETE4 %in% c(2, 3, 4) ~ 0L,
+      TRUE ~ NA_integer_
+    )
+  )
+
+# Check the new outcome before removing any rows.
+table(brfss_model$diabetes, useNA = "always")
+
+# Keep respondents with a known outcome.
+brfss_model <- brfss_model |>
+  dplyr::filter(!is.na(diabetes))
+
+nrow(brfss_model)
+```
+
+#### **3.1.4 Selecting Candidate Predictors**
+
+We created a working dataset containing the binary diabetes outcome and grouped candidate predictors into four categories: baseline characteristics, lifestyle, socioeconomic circumstances, and healthcare access. These groups allowed us to assess whether additional predictors improved classification beyond age group, sex, and BMI. Survey design variables were retained separately from the predictors.
+
+Age, sex, and BMI were selected to establish a baseline using routinely available demographic and anthropometric information. Lifestyle variables capture potentially relevant health behaviors, while socioeconomic characteristics reflect differences in resources and living circumstances. Healthcare-access variables were included because access to medical services may influence whether diabetes is detected and diagnosed. Diabetes-specific treatment and diagnosis variables were excluded to reduce the risk of outcome leakage.
+
+All respondents with a known diabetes outcome were retained at this stage. During preprocessing, invalid and non-informative responses were converted to missing values without removing respondents. Decisions regarding missing data were deferred until all candidate predictors had been cleaned.
+
+```{r}
+analysis_columns <- c(
+  "diabetes",
+  "_AGEG5YR", "SEXVAR", "_BMI5",                  # Baseline
+  "EXERANY2", "_SMOKER3", "SLEPTIM1",
+  "ALCDAY4", "_FRUTSU1", "_VEGESU1",              # Lifestyle
+  "INCOME3", "EDUCA", "EMPLOY1", "RENTHOM1",      # Socioeconomic
+  "PRIMINS2", "PERSDOC3", "MEDCOST1", "CHECKUP1", # Healthcare access
+  "_LLCPWT", "_STSTR", "_PSU"                     # Survey design only
+)
+
+brfss_analysis <- brfss_model[, analysis_columns]
+dim(brfss_analysis)
+```
+
+```{r}
+predictor_names <- setdiff(
+  analysis_columns,
+  c("diabetes", "_LLCPWT", "_STSTR", "_PSU")
+)
+
+predictor_audit <- data.frame(
+  Variable = predictor_names,
+  Distinct_recorded_values = vapply(
+    brfss_analysis[predictor_names],
+    function(x) length(unique(x[!is.na(x)])),
+    integer(1)
+  ),
+  Raw_blanks = colSums(is.na(brfss_analysis[predictor_names])),
+  row.names = NULL
+)
+
+knitr::kable(predictor_audit, caption = "Initial audit of candidate predictors")
+```
+
+#### 3.1.5 Cleaning The Baseline Predictors
+
+```{r}
+brfss_clean <- brfss_analysis |>
+  dplyr::mutate(
+    age_group = factor(
+      `_AGEG5YR`,
+      levels = 1:13,
+      labels = c(
+        "18–24", "25–29", "30–34", "35–39", "40–44", "45–49",
+        "50–54", "55–59", "60–64", "65–69", "70–74", "75–79", "80+"
+      )
+    ),
+    sex = factor(
+      SEXVAR,
+      levels = c(1, 2),
+      labels = c("Male", "Female")
+    ),
+    bmi = as.numeric(`_BMI5`) / 100
+  )
+
+table(brfss_clean$age_group, useNA = "always")
+table(brfss_clean$sex, useNA = "always")
+summary(brfss_clean$bmi)
+nrow(brfss_clean)
+```
+
+We converted age-group and sex codes into labeled categories and treated the code for unknown age as missing. We divided the CDC-derived BMI values by 100 to restore their original scale.
+
+#### 3.1.6 Cleaning The Lifestyle Predictors
+
+```{r}
+table(brfss_analysis$SLEPTIM1, useNA = "always")
+
+brfss_clean <- brfss_clean |>
+  dplyr::mutate(
+    sleep_hours = dplyr::if_else(
+      SLEPTIM1 %in% 1:24,
+      as.numeric(SLEPTIM1),
+      NA_real_
+    )
+  )
+
+# Verify the recode
+table(brfss_clean$sleep_hours, useNA = "always")
+```
+
+We retained reported sleep durations of 1–24 hours per day. Responses coded as “don’t know” or “refused” were set to missing, along with blank responses.
+
+```{r}
+# Inspect the original response codes.
+table(brfss_clean$EXERANY2, useNA = "always")
+table(brfss_clean$`_SMOKER3`, useNA = "always")
+
+# Add the cleaned variables to the existing table.
+brfss_clean <- brfss_clean |>
+  dplyr::mutate(
+    physical_activity = factor(
+      EXERANY2,
+      levels = c(2, 1),
+      labels = c("No", "Yes")
+    ),
+    smoking_status = factor(
+      `_SMOKER3`,
+      levels = c(4, 3, 2, 1),
+      labels = c("Never", "Former", "Current some days", "Current daily")
+    )
+  )
+
+# Check the cleaned categories and confirm the row count.
+table(brfss_clean$physical_activity, useNA = "always")
+table(brfss_clean$smoking_status, useNA = "always")
+nrow(brfss_clean)
+```
+
+We recoded reported leisure-time physical activity in the past month as a yes/no variable and used the CDC-derived smoking status variable to distinguish never, former, and current smokers. We retained the distinction between daily and some-day smoking and set unknown responses to missing.
+
+```{r}
+# Inspect the original alcohol codes and diet ranges.
+table(brfss_clean$ALCDAY4, useNA = "always")
+summary(as.numeric(brfss_clean$`_FRUTSU1`))
+summary(as.numeric(brfss_clean$`_VEGESU1`))
+
+# Add the cleaned variables while keeping the original columns.
+brfss_clean <- brfss_clean |>
+  dplyr::mutate(
+    alcohol_days_week = dplyr::case_when(
+      ALCDAY4 %in% 101:107 ~ as.numeric(ALCDAY4) - 100,
+      ALCDAY4 %in% 201:230 ~ (as.numeric(ALCDAY4) - 200) * 7 / 30,
+      ALCDAY4 == 888 ~ 0,
+      TRUE ~ NA_real_
+    ),
+    fruit_times_day = dplyr::if_else(
+      `_FRUTSU1` %in% 0:99998,
+      as.numeric(`_FRUTSU1`) / 100,
+      NA_real_
+    ),
+    vegetable_times_day = dplyr::if_else(
+      `_VEGESU1` %in% 0:99998,
+      as.numeric(`_VEGESU1`) / 100,
+      NA_real_
+    )
+  )
+
+intake_vars <- c("alcohol_days_week", "fruit_times_day", "vegetable_times_day")
+
+summary(brfss_clean[intake_vars])
+colSums(is.na(brfss_clean[intake_vars]))
+nrow(brfss_clean)
+```
+
+We converted reported alcohol use frequency to days per week, retaining zero for respondents who reported no alcohol use in the past 30 days. We divided the CDC-derived fruit and vegetable totals by 100 to recover daily consumption frequencies. Unusable values were coded as missing.
+
+```{r}
+# Count values flagged as out of range before changing them.
+diet_check <- data.frame(
+  Predictor = c("Fruit intake", "Vegetable intake"),
+  Missing_before = c(
+    sum(is.na(brfss_clean$fruit_times_day)),
+    sum(is.na(brfss_clean$vegetable_times_day))
+  ),
+  Above_CDC_threshold = c(
+    sum(brfss_clean$fruit_times_day > 16, na.rm = TRUE),
+    sum(brfss_clean$vegetable_times_day > 23, na.rm = TRUE)
+  )
+)
+
+knitr::kable(diet_check, caption = "Missing and out-of-range diet values")
+
+brfss_clean <- brfss_clean |>
+  dplyr::mutate(
+    fruit_times_day = replace(fruit_times_day, fruit_times_day > 16, NA_real_),
+    vegetable_times_day = replace(
+      vegetable_times_day, vegetable_times_day > 23, NA_real_
+    )
+  )
+
+summary(brfss_clean[c("fruit_times_day", "vegetable_times_day")])
+```
+
+We inspected the distributions of the converted dietary frequencies and found unusually high values. Using the CDC’s out-of-range thresholds, we set fruit intake above 16 times per day and vegetable intake above 23 times per day to missing.
+
+```{r}
+#| label: fig-dietary-intake
+#| fig-cap: "Daily fruit and vegetable intake frequency after cleaning."
+
+#| fig-width: 9
+#| fig-height: 4
+
+diet_plot <- brfss_clean |>
+  dplyr::select(fruit_times_day, vegetable_times_day) |>
+  tidyr::pivot_longer(
+    cols = dplyr::everything(),
+    names_to = "food",
+    values_to = "times_per_day",
+    values_drop_na = TRUE
+  ) |>
+  dplyr::mutate(
+    food = factor(
+      food,
+      levels = c("fruit_times_day", "vegetable_times_day"),
+      labels = c("Fruit", "Vegetables")
+    )
+  )
+
+ggplot2::ggplot(diet_plot, ggplot2::aes(x = times_per_day)) +
+  ggplot2::geom_histogram(
+    binwidth = 0.5, boundary = 0,
+    fill = "#287A8A", color = "white"
+  ) +
+  ggplot2::facet_wrap(~ food, nrow = 1) +
+  ggplot2::scale_y_continuous(labels = scales::label_comma()) +
+  ggplot2::labs(
+    title = "Daily fruit and vegetable intake frequency after cleaning",
+    subtitle = "Unweighted counts among respondents with a valid value for each measure",
+    x = "Reported times per day",
+    y = "Number of respondents"
+  ) +
+  ggplot2::theme_minimal()
+```
+
+#### 3.1.7 Cleaning Socioeconomic Predictors
+
+```{r}
+socioeconomic_vars <- c("INCOME3", "EDUCA", "EMPLOY1", "RENTHOM1")
+
+lapply(
+  brfss_clean[socioeconomic_vars],
+  function(x) table(x, useNA = "always")
+)
+```
+
+```{r}
+brfss_clean <- brfss_clean |>
+  dplyr::mutate(
+    income_group = factor(
+      INCOME3,
+      levels = 1:11,
+      labels = c(
+        "Under $10,000",
+        "$10,000–<$15,000",
+        "$15,000–<$20,000",
+        "$20,000–<$25,000",
+        "$25,000–<$35,000",
+        "$35,000–<$50,000",
+        "$50,000–<$75,000",
+        "$75,000–<$100,000",
+        "$100,000–<$150,000",
+        "$150,000–<$200,000",
+        "$200,000 or more"
+      )
+    ),
+    education = factor(
+      EDUCA,
+      levels = 1:6,
+      labels = c(
+        "Never attended school / kindergarten only",
+        "Grades 1–8",
+        "Grades 9–11",
+        "High school graduate / GED",
+        "Some college / technical school",
+        "College graduate"
+      )
+    ),
+    employment = factor(
+      EMPLOY1,
+      levels = 1:8,
+      labels = c(
+        "Employed for wages",
+        "Self-employed",
+        "Out of work: 1 year or more",
+        "Out of work: less than 1 year",
+        "Homemaker",
+        "Student",
+        "Retired",
+        "Unable to work"
+      )
+    ),
+    housing_tenure = factor(
+      RENTHOM1,
+      levels = 1:3,
+      labels = c("Own", "Rent", "Other arrangement")
+    )
+  )
+
+clean_socioeconomic <- c(
+  "income_group", "education", "employment", "housing_tenure"
+)
+
+lapply(
+  brfss_clean[clean_socioeconomic],
+  function(x) table(x, useNA = "always")
+)
+
+colSums(is.na(brfss_clean[clean_socioeconomic]))
+nrow(brfss_clean)
+```
+
+We converted household income, education, employment status, and housing tenure into labeled categorical predictors. Unknown, refused, and blank responses were treated as missing. Income brackets were retained as categories rather than converted to dollar amounts.
+
+After recoding, income had the highest missingness among these predictors (19.9%), compared with education (0.6%), employment (2.0%), and housing tenure (1.0%).
+
+#### 3.1.8 Cleaning Healthcare-Access Predictors
+
+```{r}
+healthcare_vars <- c("PRIMINS2", "PERSDOC3", "MEDCOST1", "CHECKUP1")
+
+lapply(
+  brfss_clean[healthcare_vars],
+  function(x) table(x, useNA = "always")
+)
+```
+
+```{r}
+brfss_clean <- brfss_clean |>
+  dplyr::mutate(
+    coverage_type = factor(
+      PRIMINS2,
+      levels = c(1:10, 88),
+      labels = c(
+        "Employer / union",
+        "Privately purchased",
+        "Medicare",
+        "Medigap",
+        "Medicaid",
+        "CHIP",
+        "Military / VA",
+        "Indian Health Service",
+        "State-sponsored plan",
+        "Other government program",
+        "No coverage"
+      )
+    ),
+    personal_provider = factor(
+      PERSDOC3,
+      levels = c(3, 1, 2),
+      labels = c("None", "One provider / group", "More than one")
+    ),
+    cost_barrier = factor(
+      MEDCOST1,
+      levels = c(2, 1),
+      labels = c("No", "Yes")
+    ),
+    checkup_recency = factor(
+      CHECKUP1,
+      levels = c(1, 2, 3, 4, 8),
+      labels = c(
+        "Within past year",
+        "1–<2 years ago",
+        "2–<5 years ago",
+        "5 or more years ago",
+        "Never"
+      )
+    )
+  )
+
+clean_healthcare <- c(
+  "coverage_type", "personal_provider",
+  "cost_barrier", "checkup_recency"
+)
+
+lapply(
+  brfss_clean[clean_healthcare],
+  function(x) table(x, useNA = "always")
+)
+
+colSums(is.na(brfss_clean[clean_healthcare]))
+nrow(brfss_clean)
+```
+
+We converted primary healthcare coverage, personal healthcare provider availability, cost-related barriers to care, and routine checkup recency into labeled categorical predictors. Unknown and refused responses were treated as missing. Responses indicating no coverage, no personal provider, or never having a routine checkup were retained as valid categories.
+
+### 3.2 Assessing Missingness After Preprocessing
+
+After cleaning all selected predictors, we summarized the number and percentage of missing values for each variable. We also counted respondents with complete information across all predictors to assess how many records would be excluded by a complete-case analysis.
+
+```{r}
+# Only cleaned predictors—not raw columns or survey design fields.
+clean_predictors <- c(
+  "age_group", "sex", "bmi",
+  "physical_activity", "smoking_status", "sleep_hours",
+  "alcohol_days_week", "fruit_times_day", "vegetable_times_day",
+  "income_group", "education", "employment", "housing_tenure",
+  "coverage_type", "personal_provider", "cost_barrier", "checkup_recency"
+)
+
+missing_summary <- data.frame(
+  Predictor = clean_predictors,
+  Missing = colSums(is.na(brfss_clean[clean_predictors])),
+  row.names = NULL
+)
+
+missing_summary$Missing_percent <- round(
+  100 * missing_summary$Missing / nrow(brfss_clean), 1
+)
+
+missing_summary <- missing_summary[
+  order(missing_summary$Missing, decreasing = TRUE),
+]
+
+knitr::kable(
+  missing_summary,
+  caption = "Missingness in cleaned predictors"
+)
+
+# Count complete records without deleting anything.
+complete_rows <- complete.cases(brfss_clean[clean_predictors])
+
+sample_summary <- data.frame(
+  Outcome_known = nrow(brfss_clean),
+  Complete_predictors = sum(complete_rows),
+  At_least_one_missing = sum(!complete_rows),
+  Complete_percent = round(100 * mean(complete_rows), 1)
+)
+
+knitr::kable(
+  sample_summary,
+  caption = "Availability of complete predictor information"
+)
+```
+
+Of the 355,376 respondents with a known diabetes outcome, 223,526 (62.9%) had complete information across all 17 selected predictors. The remaining 131,850 (37.1%) had at least one missing predictor. Income had the highest missingness (19.9%), followed by vegetable intake (15.5%) and fruit intake (13.3%). Because complete-case exclusion would remove a substantial proportion of respondents, we examined outcome differences between complete and incomplete records before selecting a missing-data strategy.
+
+```{r}
+completeness_comparison <- brfss_clean |>
+  dplyr::mutate(
+    predictor_completeness = ifelse(
+      complete_rows,
+      "All predictors available",
+      "At least one predictor missing"
+    )
+  ) |>
+  dplyr::group_by(predictor_completeness) |>
+  dplyr::summarise(
+    Respondents = dplyr::n(),
+    Reported_diabetes = sum(diabetes == 1),
+    Diabetes_percent = round(100 * mean(diabetes), 2),
+    .groups = "drop"
+  )
+
+knitr::kable(
+  completeness_comparison,
+  caption = "Unweighted diabetes proportions by predictor completeness"
+)
+```
+
+The proportion of respondents reporting diagnosed diabetes was similar between those with complete predictor information (14.68%) and those with missing predictors (14.42%), differing by only 0.26 percentage points. However, the two groups may still differ in characteristics such as age, income, or healthcare access. Excluding respondents with missing information could therefore introduce selection bias despite the similar diabetes proportions.
+
+```{r}
+# Keep the outcome and cleaned predictors, then retain complete records.
+model_data <- brfss_clean |>
+  dplyr::select(diabetes, dplyr::all_of(clean_predictors)) |>
+  tidyr::drop_na()
+
+# Verify the final modeling sample.
+dim(model_data)
+table(model_data$diabetes)
+sum(is.na(model_data))
+```
+
+We used a complete-case analysis, retaining respondents with nonmissing values for all 17 selected predictors. This produced a common sample for comparing baseline and expanded models, ensuring that differences in performance would not reflect differences in the respondents evaluated. The final modeling dataset contained 223,526 respondents, including 32,820 (14.68%) reporting diagnosed diabetes. Although this retained a large sample, excluding 37.1% of respondents with a known outcome may introduce selection bias.
+
+To visualize the extent of missing information across predictor groups, we ranked the selected predictors according to their percentage of missing responses.
+
+```{r}
+#| label: fig-predictor-missingness
+#| fig-cap: "Percentage of missing observations across the 17 cleaned predictors."
+#| fig-width: 8
+#| fig-height: 5.5
+
+missing_plot <- missing_summary |>
+  dplyr::mutate(
+    Group = dplyr::case_when(
+      Predictor %in% c("age_group", "sex", "bmi") ~
+        "Baseline",
+      
+      Predictor %in% c(
+        "physical_activity", "smoking_status",
+        "sleep_hours", "alcohol_days_week",
+        "fruit_times_day", "vegetable_times_day"
+      ) ~ "Lifestyle",
+      
+      Predictor %in% c(
+        "income_group", "education",
+        "employment", "housing_tenure"
+      ) ~ "Socioeconomic",
+      
+      TRUE ~ "Healthcare access"
+    ),
+    
+    Predictor = tools::toTitleCase(
+      gsub("_", " ", Predictor)
+    ),
+    
+    Predictor = ifelse(Predictor == "Bmi", "BMI", Predictor)
+  )
+
+ggplot2::ggplot(
+  missing_plot,
+  ggplot2::aes(
+    x = Missing_percent,
+    y = reorder(Predictor, Missing_percent),
+    fill = Group
+  )
+) +
+  ggplot2::geom_col(width = 0.7) +
+  ggplot2::geom_text(
+    ggplot2::aes(
+      label = paste0(Missing_percent, "%")
+    ),
+    hjust = -0.15,
+    size = 3.5
+  ) +
+  ggplot2::scale_fill_manual(
+    values = c(
+      "Baseline" = "#457B9D",
+      "Lifestyle" = "#2A9D8F",
+      "Socioeconomic" = "#E9A03B",
+      "Healthcare access" = "#9475B5"
+    )
+  ) +
+  ggplot2::scale_x_continuous(
+    limits = c(0, 23),
+    breaks = seq(0, 20, 5)
+  ) +
+  ggplot2::labs(
+    x = "Missing observations (%)",
+    y = NULL,
+    fill = NULL
+  ) +
+  ggplot2::theme_minimal(base_size = 12) +
+  ggplot2::theme(
+    legend.position = "bottom",
+    panel.grid.major.y = ggplot2::element_blank()
+  )
+```
+
+### 3.3 Analysis Strategy And Survey Weighting
+
+The primary analysis evaluated predictive performance without applying survey weights. Among the 355,376 respondents with a known diabetes outcome, 51,827 (14.58%) reported diagnosed diabetes. After restricting the modeling sample to respondents with complete predictor information, this proportion was 14.68% (32,820 of 223,526). These percentages describe the observed sample and should not be interpreted as population prevalence estimates.
+
+Because BRFSS employs a complex sampling design, two additional analyses were conducted to examine the influence of sampling weights:
+
+- **Survey-weighted evaluation:** We retained the original fitted models and recalculated performance metrics using BRFSS sampling weights to assess whether weighting changed the model comparison.
+
+- **Survey-weighted training:** We refitted expanded logistic regression and XGBoost using sampling weights and compared their performance with the original models under the same weighted test evaluation.
+
+Survey design variables (`_LLCPWT`, `_STSTR`, and `_PSU`) were retained separately from the model predictors. The CDC constructs the final sampling weight (`_LLCPWT`) by adjusting design weights through iterative proportional fitting, also known as raking \[5\]. We used this weight in the survey-weighted test evaluation and the exploratory weighted training analysis. These analyses focused on predictive performance and did not use strata or primary sampling units for variance estimation. Potential selection bias from excluding respondents with missing predictors may persist after weighting.
+
+```{r}
+survey_fields <- c("_LLCPWT", "_STSTR", "_PSU")
+
+# Keep complete-case respondents, their cleaned predictors,
+# and their corresponding survey design information together.
+split_data <- brfss_clean |>
+  dplyr::filter(
+    complete.cases(dplyr::pick(dplyr::all_of(clean_predictors)))
+  ) |>
+  dplyr::select(
+    diabetes,
+    dplyr::all_of(clean_predictors),
+    dplyr::all_of(survey_fields)
+  )
+
+stopifnot(
+  nrow(split_data) == 223526,
+  !anyNA(split_data[c("diabetes", clean_predictors)])
+)
+
+dim(split_data)
+```
+
+### 3.4 Training And Test Split
+
+We divided the complete-case dataset into training (80%) and test (20%) sets, stratified by reported diabetes status to maintain similar outcome proportions. A fixed random seed ensured reproducibility. All models used the same split, with model development and hyperparameter tuning restricted to the training set. The held-out test set was reserved for final evaluation.
+
+```{r}
+set.seed(5030)
+
+# Label the outcome; "Yes" is the positive class.
+split_data <- split_data |>
+  dplyr::mutate(
+    diabetes = factor(
+      diabetes,
+      levels = c(1, 0),
+      labels = c("Yes", "No")
+    )
+  )
+
+data_split <- rsample::initial_split(
+  split_data,
+  prop = 0.80,
+  strata = diabetes
+)
+
+train_data <- rsample::training(data_split)
+test_data <- rsample::testing(data_split)
+
+# Check the sample size and outcome proportion in each set.
+split_summary <- dplyr::bind_rows(
+  train_data |>
+    dplyr::summarise(
+      Dataset = "Training",
+      Respondents = dplyr::n(),
+      Reported_diabetes = sum(diabetes == "Yes"),
+      Diabetes_percent = round(100 * mean(diabetes == "Yes"), 2)
+    ),
+  test_data |>
+    dplyr::summarise(
+      Dataset = "Test",
+      Respondents = dplyr::n(),
+      Reported_diabetes = sum(diabetes == "Yes"),
+      Diabetes_percent = round(100 * mean(diabetes == "Yes"), 2)
+    )
+)
+
+knitr::kable(
+  split_summary,
+  caption = "Training and test sample characteristics"
+)
+
+# stratification splits the respondents within the diabetes categories, so boths sets can have approximately diabetes percentage
+```
+
+The training and test sets contained 178,820 and 44,706 respondents, respectively. Both maintained a diagnosed diabetes proportion of approximately 14.68%, confirming that stratification preserved the outcome distribution.
+
+The diagram below shows how we selected respondents for the analysis.
+
+![](images/clipboard-2158444486.png)
+
+## 4. Results {#sec-results}
+
+### 4.1 Model Development
+
+As only approximately 14.7% of respondents reported diagnosed diabetes, classification accuracy alone could provide a misleading assessment of performance. A model that classified every respondent as not having reported diabetes would achieve approximately 85.3% accuracy while failing to identify any positive cases. We therefore evaluated models using three complementary metrics.
+
+| Metric | Purpose | Preferred direction |
+|----|----|----|
+| ROC AUC | Measures discrimination between respondents with and without a reported diagnosis | Higher |
+| PR AUC | Measures the precision–recall trade-off for the minority class | Higher |
+| Brier score | Measures the average squared difference between predicted probabilities and observed outcomes | Lower |
+
+We used PR AUC as the primary tuning metric because precision–recall analysis shows how precision changes as the model identifies more respondents who reported diagnosed diabetes \[6\].
+
+We used five-fold cross-validation within the training set, stratified by diabetes status. All candidate models used the same folds. We selected the XGBoost hyperparameters with the highest mean validation PR AUC across the five folds and reserved the held-out test set for final evaluation.
+
+```{r}
+set.seed(5030)
+
+cv_folds <- rsample::vfold_cv(
+  train_data,
+  v = 5,
+  strata = diabetes
+)
+
+cv_folds
+```
+
+#### 4.1.1 Baseline Logistic Regression
+
+We fitted an unweighted logistic regression model using age group, sex, and BMI as baseline predictors. The model estimates the probability of reporting a diabetes diagnosis. Age group and sex were treated as categorical variables, while BMI was entered as a continuous predictor. Only training data were used to estimate the model coefficients.
+
+```{r}
+baseline_lr <- stats::glm(
+  I(diabetes == "Yes") ~ age_group + sex + bmi,
+  data = train_data,
+  family = stats::binomial(link = "logit")
+)
+
+summary(baseline_lr)
+
+# Confirm that estimation converged and used all training records.
+baseline_lr$converged
+stats::nobs(baseline_lr)
+```
+
+The baseline logistic regression converged using all 178,820 training respondents. Higher BMI and most older age categories were associated with higher odds of self-reported diagnosed diabetes, while female respondents had lower adjusted odds than male respondents. These fitted associations do not establish causation or predictive performance; performance will be assessed using cross-validation.
+
+We evaluated the baseline logistic regression using five-fold cross-validation within the training set. In each round, the model was fitted on four folds and evaluated on the remaining fold. We measured ROC AUC and precision–recall AUC to assess discrimination, and the Brier score to assess the accuracy of predicted probabilities. The held-out test set was not used.
+
+```{r}
+# Fit and evaluate the baseline separately within each fold.
+baseline_cv_results <- lapply(seq_len(nrow(cv_folds)), function(i) {
+  
+  # Separate this fold's fitting and validation records.
+  fold_train <- rsample::analysis(cv_folds$splits[[i]])
+  fold_validation <- rsample::assessment(cv_folds$splits[[i]])
+  
+  # Refit the model using only this fold's fitting records.
+  fold_model <- stats::glm(
+    I(diabetes == "Yes") ~ age_group + sex + bmi,
+    data = fold_train,
+    family = stats::binomial(link = "logit")
+  )
+  
+  # Predict the probability of diabetes in the validation records.
+  predicted_probability <- stats::predict(
+    fold_model,
+    newdata = fold_validation,
+    type = "response"
+  )
+  
+  # Calculate validation performance.
+  data.frame(
+    Fold = cv_folds$id[i],
+    Training_n = nrow(fold_train),
+    Validation_n = nrow(fold_validation),
+    Converged = fold_model$converged,
+    
+    ROC_AUC = yardstick::roc_auc_vec(
+      truth = fold_validation$diabetes,
+      estimate = predicted_probability,
+      event_level = "first"
+    ),
+    
+    PR_AUC = yardstick::pr_auc_vec(
+      truth = fold_validation$diabetes,
+      estimate = predicted_probability,
+      event_level = "first"
+    ),
+    
+    Brier_score = mean(
+      (predicted_probability -
+         as.integer(fold_validation$diabetes == "Yes"))^2
+    )
+  )
+})
+
+# Combine the five rounds into one table.
+baseline_cv_results <- dplyr::bind_rows(baseline_cv_results)
+
+knitr::kable(
+  baseline_cv_results,
+  digits = 4,
+  caption = "Baseline logistic regression: five-fold validation results"
+)
+```
+
+```{r}
+baseline_cv_summary <- baseline_cv_results |>
+  dplyr::summarise(
+    ROC_AUC_mean = mean(ROC_AUC),
+    ROC_AUC_sd = sd(ROC_AUC),
+    PR_AUC_mean = mean(PR_AUC),
+    PR_AUC_sd = sd(PR_AUC),
+    Brier_mean = mean(Brier_score),
+    Brier_sd = sd(Brier_score)
+  )
+
+knitr::kable(
+  baseline_cv_summary,
+  digits = 4,
+  caption = "Mean and standard deviation of baseline validation performance"
+)
+```
+
+Across five-fold cross-validation, the baseline logistic regression achieved a mean ROC AUC of 0.7425 (SD 0.0025), a mean precision–recall AUC of 0.3023 (SD 0.0043), and a mean Brier score of 0.1141 (SD 0.0004). Performance varied little across folds, and all model fits converged. These results establish a reference for assessing whether lifestyle, socioeconomic, and healthcare-access characteristics provide additional predictive information beyond age, sex, and BMI.
+
+#### 4.1.2 Expanded Logistic Regression
+
+To assess whether the additional variables improved classification of self-reported diagnosed diabetes, we expanded the baseline logistic regression to include lifestyle, socioeconomic, and healthcare-access predictors. We used the same five cross-validation folds, so both models were evaluated on the same respondents in each fold. We compared ROC AUC, precision–recall AUC, and Brier score. The held-out test set remained unused.
+
+```{r}
+# Explicitly use the 17 cleaned predictors, excluding survey design fields.
+expanded_formula <- stats::reformulate(
+  termlabels = clean_predictors,
+  response = quote(I(diabetes == "Yes"))
+)
+
+expanded_cv_results <- dplyr::bind_rows(
+  lapply(seq_len(nrow(cv_folds)), function(i) {
+    split <- cv_folds$splits[[i]]
+    fold_train <- rsample::analysis(split)
+    fold_validation <- rsample::assessment(split)
+    
+    fit <- stats::glm(
+      expanded_formula,
+      data = fold_train,
+      family = stats::binomial()
+    )
+    
+    # Verify that the model converged and used every training row.
+    stopifnot(fit$converged, stats::nobs(fit) == nrow(fold_train))
+    
+    p <- stats::predict(fit, newdata = fold_validation, type = "response")
+    
+    data.frame(
+      Fold = cv_folds$id[i],
+      ROC_AUC = yardstick::roc_auc_vec(
+        fold_validation$diabetes, p, event_level = "first"
+      ),
+      PR_AUC = yardstick::pr_auc_vec(
+        fold_validation$diabetes, p, event_level = "first"
+      ),
+      Brier_score = mean((p - (fold_validation$diabetes == "Yes"))^2)
+    )
+  })
+)
+
+knitr::kable(
+  expanded_cv_results,
+  digits = 4,
+  caption = "Expanded logistic regression: five-fold validation results"
+)
+```
+
+```{r}
+logistic_cv_comparison <- dplyr::bind_rows(
+  "Baseline" = baseline_cv_results,
+  "Expanded" = expanded_cv_results,
+  .id = "Model"
+) |>
+  dplyr::group_by(Model) |>
+  dplyr::summarise(
+    Mean_ROC_AUC = mean(ROC_AUC),
+    Mean_PR_AUC = mean(PR_AUC),
+    Mean_Brier = mean(Brier_score),
+    .groups = "drop"
+  )
+
+knitr::kable(
+  logistic_cv_comparison,
+  digits = 4,
+  caption = "Mean validation performance on the same five folds"
+)
+```
+
+```{r}
+#| label: fig-logistic-cv-comparison
+#| fig-cap: "Baseline and expanded logistic regression compared on the same five validation folds."
+#| fig-width: 8
+#| fig-height: 3.5
+
+logistic_cv_plot <- dplyr::bind_rows(
+  "Baseline" = baseline_cv_results,
+  "Expanded" = expanded_cv_results,
+  .id = "Model"
+) |>
+  dplyr::select(Model, Fold, ROC_AUC, PR_AUC, Brier_score) |>
+  tidyr::pivot_longer(
+    cols = c(ROC_AUC, PR_AUC, Brier_score),
+    names_to = "Metric",
+    values_to = "Score"
+  ) |>
+  dplyr::mutate(
+    Model = factor(Model, levels = c("Baseline", "Expanded")),
+    Metric = factor(
+      Metric,
+      levels = c("ROC_AUC", "PR_AUC", "Brier_score"),
+      labels = c(
+        "ROC AUC\nHigher is better",
+        "PR AUC\nHigher is better",
+        "Brier score\nLower is better"
+      )
+    )
+  )
+
+ggplot2::ggplot(logistic_cv_plot, ggplot2::aes(Model, Score)) +
+  ggplot2::geom_line(
+    ggplot2::aes(group = Fold),
+    color = "grey65"
+  ) +
+  ggplot2::geom_point(color = "#2878A0", size = 2) +
+  ggplot2::stat_summary(
+    fun = mean, geom = "point", shape = 18, color = "black", size = 4
+  ) +
+  ggplot2::facet_wrap(~ Metric, scales = "free_y") +
+  ggplot2::labs(
+    x = NULL,
+    y = "Validation score",
+    caption = "Each line connects results from the same fold. Diamonds show means.\nEach panel has its own y-axis scale."
+  ) +
+  ggplot2::theme_minimal(base_size = 12)
+```
+
+Across the same five validation folds, adding lifestyle, socioeconomic, and healthcare-access predictors increased mean ROC AUC from 0.7425 to 0.7895 and mean precision–recall AUC from 0.3023 to 0.3625. The mean Brier score decreased from 0.1141 to 0.1081, indicating more accurate predicted probabilities on average. All three metrics improved in every fold. These results suggest that the additional predictors, taken together, helped classify self-reported diagnosed diabetes beyond age, sex, and BMI among complete-case respondents. The held-out test set has yet to be evaluated.
+
+#### 4.1.3 XGBoost Model
+
+We compared XGBoost with expanded logistic regression using the same 17 predictors and the same five cross-validation folds. XGBoost builds decision trees sequentially to minimize a loss function and uses regularization to control model complexity \[7\]. For XGBoost, we encoded categorical predictors as indicator columns and evaluated 12 combinations of maximum tree depth, learning rate, and number of boosting rounds. We selected the combination with the highest mean validation PR AUC across the five folds. We also recorded ROC AUC and Brier score for comparison with expanded logistic regression.
+
+```{r}
+#| label: xgboost-cross-validation
+
+xgb_formula <- stats::reformulate(clean_predictors, intercept = FALSE)
+
+make_xgb_matrix <- function(data) {
+  stats::model.matrix(
+    xgb_formula,
+    data = as.data.frame(data[, clean_predictors])
+  )
+}
+
+xgb_grid <- expand.grid(
+  max_depth = c(3L, 5L, 7L),
+  eta = c(0.05, 0.10),
+  nrounds = c(150L, 300L)
+)
+
+# Use the same training settings in cross-validation and the final refit.
+fit_xgb <- function(dtrain, setting) {
+  xgboost::xgb.train(
+    params = list(
+      objective = "binary:logistic",
+      tree_method = "hist",
+      max_depth = setting$max_depth,
+      eta = setting$eta,
+      nthread = 2L
+    ),
+    data = dtrain,
+    nrounds = setting$nrounds,
+    verbose = 0
+  )
+}
+
+set.seed(5032)
+
+xgb_cv_results <- dplyr::bind_rows(
+  lapply(seq_len(nrow(cv_folds)), function(i) {
+    split <- cv_folds$splits[[i]]
+    fold_train <- rsample::analysis(split)
+    fold_validation <- rsample::assessment(split)
+    
+    x_train <- make_xgb_matrix(fold_train)
+    x_valid <- make_xgb_matrix(fold_validation)
+    
+    stopifnot(
+      identical(colnames(x_train), colnames(x_valid)),
+      nrow(x_train) == nrow(fold_train),
+      nrow(x_valid) == nrow(fold_validation)
+    )
+    
+    y_train <- as.integer(fold_train$diabetes == "Yes")
+    y_valid <- as.integer(fold_validation$diabetes == "Yes")
+    
+    # Build the data matrices once per fold and reuse them for all settings.
+    dtrain <- xgboost::xgb.DMatrix(x_train, label = y_train)
+    dvalid <- xgboost::xgb.DMatrix(x_valid)
+    
+    dplyr::bind_rows(lapply(seq_len(nrow(xgb_grid)), function(j) {
+      setting <- xgb_grid[j, ]
+      fit <- fit_xgb(dtrain, setting)
+      p <- predict(fit, dvalid)
+      
+      data.frame(
+        Fold = cv_folds$id[i],
+        max_depth = setting$max_depth,
+        eta = setting$eta,
+        nrounds = setting$nrounds,
+        ROC_AUC = yardstick::roc_auc_vec(
+          fold_validation$diabetes, p, event_level = "first"
+        ),
+        PR_AUC = yardstick::pr_auc_vec(
+          fold_validation$diabetes, p, event_level = "first"
+        ),
+        Brier_score = mean((p - y_valid)^2)
+      )
+    }))
+  })
+)
+
+stopifnot(nrow(xgb_cv_results) == nrow(xgb_grid) * nrow(cv_folds))
+```
+
+```{r}
+#| label: xgboost-tuning-results
+
+xgb_tuning_summary <- xgb_cv_results |>
+  dplyr::group_by(max_depth, eta, nrounds) |>
+  dplyr::summarise(
+    Mean_ROC_AUC = mean(ROC_AUC),
+    Mean_PR_AUC = mean(PR_AUC),
+    Mean_Brier = mean(Brier_score),
+    .groups = "drop"
+  ) |>
+  dplyr::arrange(dplyr::desc(Mean_PR_AUC), max_depth, nrounds, eta)
+
+best_xgb <- xgb_tuning_summary[1, , drop = FALSE]
+
+knitr::kable(
+  xgb_tuning_summary,
+  digits = 4,
+  caption = "XGBoost settings ranked by mean validation PR AUC"
+)
+
+model_cv_comparison <- dplyr::bind_rows(
+  logistic_cv_comparison,
+  best_xgb |>
+    dplyr::transmute(
+      Model = "XGBoost",
+      Mean_ROC_AUC,
+      Mean_PR_AUC,
+      Mean_Brier
+    )
+)
+
+knitr::kable(
+  model_cv_comparison,
+  digits = 4,
+  caption = "Validation performance of all three models on the same five folds"
+)
+```
+
+```{r}
+#| label: fig-xgb-tuning
+#| fig-cap: "Mean validation PR AUC across XGBoost settings. The outlined point marks the selected setting."
+#| fig-width: 8
+#| fig-height: 4
+
+ggplot2::ggplot(
+  xgb_tuning_summary,
+  ggplot2::aes(
+    x = nrounds,
+    y = Mean_PR_AUC,
+    color = factor(max_depth),
+    group = factor(max_depth)
+  )
+) +
+  ggplot2::geom_line(linewidth = 0.7) +
+  ggplot2::geom_point(size = 2.5) +
+  ggplot2::geom_point(
+    data = best_xgb,
+    shape = 21,
+    size = 5,
+    stroke = 1.1,
+    color = "black",
+    fill = NA
+  ) +
+  ggplot2::facet_wrap(
+    ~ eta,
+    labeller = ggplot2::labeller(
+      eta = function(x) paste("Learning rate =", x)
+    )
+  ) +
+  ggplot2::scale_x_continuous(breaks = c(150, 300)) +
+  ggplot2::labs(
+    x = "Boosting rounds",
+    y = "Mean validation PR AUC",
+    color = "Maximum tree depth"
+  ) +
+  ggplot2::theme_minimal(base_size = 12)
+```
+
+The best-performing XGBoost setting used a maximum tree depth of 3, a learning rate of 0.10, and 300 boosting rounds. Compared with expanded logistic regression, XGBoost increased mean validation PR AUC from 0.3625 to 0.3714 and ROC AUC from 0.7895 to 0.7935, while reducing the Brier score from 0.1081 to 0.1072. The gain from switching models was smaller than the gain from adding predictors to logistic regression. Because the same validation folds were used to select XGBoost’s settings, the held-out test set will be used to assess whether that smaller gain persists.
+
+After selecting the XGBoost settings through five-fold cross-validation, we refitted the model on the full training set before evaluating it on the held-out test set.
+
+```{r}
+#| label: xgboost-final-fit
+
+set.seed(5033)
+
+xgb_train_matrix <- make_xgb_matrix(train_data)
+xgb_feature_names <- colnames(xgb_train_matrix)
+
+xgb_dtrain_full <- xgboost::xgb.DMatrix(
+  xgb_train_matrix,
+  label = as.integer(train_data$diabetes == "Yes")
+)
+
+final_xgb <- fit_xgb(xgb_dtrain_full, best_xgb)
+```
+
+#### 4.1.4 Held-out Test Set Evaluation
+
+Following model development and hyperparameter selection, all three models were fitted using the full training dataset and evaluated on the same 44,706 held-out respondents. This evaluation assessed whether the improvements observed during cross-validation persisted in previously unseen data.
+
+```{r}
+#| label: held-out-model-comparison
+
+expanded_lr <- stats::glm(
+  expanded_formula,
+  data = train_data,
+  family = stats::binomial()
+)
+
+xgb_test_matrix <- make_xgb_matrix(test_data)
+
+stopifnot(
+  expanded_lr$converged,
+  identical(colnames(xgb_test_matrix), xgb_feature_names),
+  nrow(xgb_test_matrix) == nrow(test_data)
+)
+
+test_predictions <- tibble::tibble(
+  diabetes = test_data$diabetes,
+  `Baseline logistic regression` = predict(
+    baseline_lr, newdata = test_data, type = "response"
+  ),
+  `Expanded logistic regression` = predict(
+    expanded_lr, newdata = test_data, type = "response"
+  ),
+  XGBoost = predict(
+    final_xgb, xgboost::xgb.DMatrix(xgb_test_matrix)
+  )
+)
+
+test_predictions_long <- test_predictions |>
+  tidyr::pivot_longer(
+    cols = -diabetes,
+    names_to = "Model",
+    values_to = "probability"
+  )
+
+test_results <- test_predictions_long |>
+  dplyr::group_by(Model) |>
+  dplyr::summarise(
+    ROC_AUC = yardstick::roc_auc_vec(
+      diabetes, probability, event_level = "first"
+    ),
+    PR_AUC = yardstick::pr_auc_vec(
+      diabetes, probability, event_level = "first"
+    ),
+    Brier_score = mean((probability - (diabetes == "Yes"))^2),
+    .groups = "drop"
+  )
+
+knitr::kable(
+  test_results,
+  digits = 4,
+  caption = "Unweighted performance on the held-out test set"
+)
+```
+
+On the held-out test set, XGBoost achieved the highest ROC AUC (0.7950) and PR AUC (0.3789), as well as the lowest Brier score (0.1067). Expanded logistic regression performed similarly, achieving a ROC AUC of 0.7896, PR AUC of 0.3676, and Brier score of 0.1079.
+
+Adding lifestyle, socioeconomic, and healthcare-access predictors to logistic regression increased PR AUC by 0.0677, whereas replacing expanded logistic regression with XGBoost provided a further increase of 0.0113. This suggests that the additional predictor information contributed more to classification performance than the increased complexity of the modeling approach.
+
+```{r}
+#| label: fig-held-out-pr-curves
+#| fig-cap: "Precision–recall curves on the held-out test set. The dashed line marks the observed proportion reporting diabetes."
+#| fig-width: 8
+#| fig-height: 4.5
+
+test_pr_curves <- test_predictions_long |>
+  dplyr::group_by(Model) |>
+  yardstick::pr_curve(diabetes, probability, event_level = "first")
+
+test_diabetes_proportion <- mean(test_predictions$diabetes == "Yes")
+
+ggplot2::ggplot(
+  test_pr_curves,
+  ggplot2::aes(x = recall, y = precision, color = Model)
+) +
+  ggplot2::geom_hline(
+    yintercept = test_diabetes_proportion,
+    linetype = "dashed",
+    color = "grey50"
+  ) +
+  ggplot2::geom_path(linewidth = 0.9) +
+  ggplot2::labs(x = "Recall", y = "Precision", color = NULL) +
+  ggplot2::theme_minimal(base_size = 12) +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+In the held-out precision–recall plot, the expanded logistic regression curve lies above the baseline curve across most of the graph. At **50% recall on the x-axis**, all three models identify half of the respondents who reported diagnosed diabetes. Reading up from that point, precision is approximately **30% for the baseline**, **37% for expanded logistic regression**, and **38% for XGBoost**. To put that in concrete terms, if there were 100 respondents who reported a diagnosis, the three models would flag about **167, 135, and 132 people**, respectively, to find 50 of them.
+
+The larger gap between the two logistic regression curves shows the gain from adding lifestyle, socioeconomic, and healthcare-access predictors. XGBoost’s advantage over expanded logistic regression is clearest on the **left side of the graph**, where recall is low. The **dashed horizontal line at 14.7%** shows the precision expected from randomly flagging respondents in the test set.
+
+### 4.2 Model Interpretation And Feature Importance
+
+We assessed how much the final XGBoost model relied on each predictor using permutation importance. For each predictor, we shuffled its values across respondents in the held-out test set, kept the fitted model and all other predictors fixed, and recomputed unweighted PR AUC. We repeated this procedure five times per predictor and averaged the decrease from the original test PR AUC. A larger decrease indicates that the model relied more on that predictor for classification.
+
+```{r}
+#| label: fig-xgb-permutation-importance
+#| fig-cap: "Mean decrease in held-out PR AUC after shuffling each predictor five times. Longer bars indicate greater reliance by the fitted XGBoost model."
+#| fig-width: 8
+#| fig-height: 6
+
+set.seed(5034)
+
+score_pr_auc <- function(probability) {
+  yardstick::pr_auc_vec(
+    test_data$diabetes, probability, event_level = "first"
+  )
+}
+
+original_pr_auc <- score_pr_auc(test_predictions$XGBoost)
+
+# Use the same five row permutations for each predictor.
+permutation_indices <- replicate(5L, sample.int(nrow(test_data)))
+
+importance_results <- dplyr::bind_rows(lapply(clean_predictors, function(predictor) {
+  pr_auc_drop <- vapply(seq_len(ncol(permutation_indices)), function(repeat_id) {
+    shuffled_test <- test_data
+    shuffled_test[[predictor]] <-
+      test_data[[predictor]][permutation_indices[, repeat_id]]
+    
+    shuffled_matrix <- make_xgb_matrix(shuffled_test)
+    shuffled_predictions <- predict(
+      final_xgb, xgboost::xgb.DMatrix(shuffled_matrix)
+    )
+    
+    original_pr_auc - score_pr_auc(shuffled_predictions)
+  }, numeric(1))
+  
+  tibble::tibble(
+    Predictor = predictor,
+    Mean_PR_AUC_drop = mean(pr_auc_drop)
+  )
+}))
+
+predictor_labels <- c(
+  age_group = "Age group",
+  sex = "Sex",
+  bmi = "BMI",
+  physical_activity = "Physical activity",
+  smoking_status = "Smoking status",
+  sleep_hours = "Sleep duration",
+  alcohol_days_week = "Alcohol use frequency",
+  fruit_times_day = "Fruit intake frequency",
+  vegetable_times_day = "Vegetable intake frequency",
+  income_group = "Household income",
+  education = "Education",
+  employment = "Employment",
+  housing_tenure = "Housing tenure",
+  coverage_type = "Health coverage type",
+  personal_provider = "Personal healthcare provider",
+  cost_barrier = "Cost barrier to care",
+  checkup_recency = "Time since last checkup"
+)
+
+importance_results <- importance_results |>
+  dplyr::mutate(
+    Label = unname(predictor_labels[Predictor]),
+    Group = dplyr::if_else(
+      Predictor %in% c("age_group", "sex", "bmi"),
+      "Baseline predictors",
+      "Added predictors"
+    )
+  ) |>
+  dplyr::arrange(dplyr::desc(Mean_PR_AUC_drop))
+
+ggplot2::ggplot(
+  importance_results,
+  ggplot2::aes(
+    x = Mean_PR_AUC_drop,
+    y = stats::reorder(Label, Mean_PR_AUC_drop),
+    fill = Group
+  )
+) +
+  ggplot2::geom_vline(xintercept = 0, color = "grey55") +
+  ggplot2::geom_col(width = 0.72) +
+  ggplot2::scale_fill_manual(values = c(
+    "Baseline predictors" = "#50627A",
+    "Added predictors" = "#007F75"
+  )) +
+  ggplot2::labs(x = "Mean decrease in held-out PR AUC", y = NULL, fill = NULL) +
+  ggplot2::theme_minimal(base_size = 12) +
+  ggplot2::theme(
+    legend.position = "bottom",
+    panel.grid.major.y = ggplot2::element_blank()
+  )
+```
+
+```{r}
+head(importance_results, 5)
+```
+
+Age group and BMI were the two predictors the fitted XGBoost model relied on most. Shuffling them individually reduced held-out PR AUC by approximately 0.070 and 0.068, respectively. Among the added predictors, alcohol use frequency and time since last checkup ranked highest, with mean decreases of approximately 0.032 and 0.022. Both ranked above sex, one of the three baseline predictors. These results show that XGBoost used information from both lifestyle and healthcare-access variables when classifying self-reported diagnosed diabetes.
+
+### 4.3 Survey-Weighted Sensitivity Analysis
+
+We assessed whether applying the BRFSS final sampling weights (`_LLCPWT`) changed the model comparison on the held-out test set. Using the same predictions for the same respondents with complete predictor data, we compared unweighted and weighted ROC AUC, precision–recall AUC, and Brier score. We report point estimates without confidence intervals that account for the BRFSS strata and sampling units.
+
+```{r}
+#| label: weighted-test-sensitivity
+
+# Attach each respondent's weight before reshaping the predictions.
+test_weights <- as.numeric(test_data[["_LLCPWT"]])
+
+stopifnot(
+  length(test_weights) == nrow(test_predictions),
+  identical(test_predictions$diabetes, test_data$diabetes),
+  all(is.finite(test_weights)),
+  all(test_weights > 0)
+)
+
+weighted_test_predictions <- test_predictions |>
+  dplyr::mutate(survey_weight = test_weights) |>
+  tidyr::pivot_longer(
+    cols = -c(diabetes, survey_weight),
+    names_to = "Model",
+    values_to = "probability"
+  )
+
+weighted_test_results <- weighted_test_predictions |>
+  dplyr::group_by(Model) |>
+  dplyr::summarise(
+    Weighted_ROC_AUC = yardstick::roc_auc_vec(
+      diabetes, probability,
+      event_level = "first", case_weights = survey_weight
+    ),
+    Weighted_PR_AUC = yardstick::pr_auc_vec(
+      diabetes, probability,
+      event_level = "first", case_weights = survey_weight
+    ),
+    Weighted_Brier = stats::weighted.mean(
+      (probability - (diabetes == "Yes"))^2,
+      w = survey_weight
+    ),
+    .groups = "drop"
+  )
+
+test_weight_comparison <- test_results |>
+  dplyr::left_join(weighted_test_results, by = "Model") |>
+  dplyr::select(
+    Model,
+    ROC_AUC, Weighted_ROC_AUC,
+    PR_AUC, Weighted_PR_AUC,
+    Brier_score, Weighted_Brier
+  )
+
+weight_results_table <- dplyr::bind_rows(
+  test_weight_comparison |>
+    dplyr::transmute(
+      Metric = "PR AUC", Model,
+      Unweighted = PR_AUC, Weighted = Weighted_PR_AUC
+    ),
+  test_weight_comparison |>
+    dplyr::transmute(
+      Metric = "ROC AUC", Model,
+      Unweighted = ROC_AUC, Weighted = Weighted_ROC_AUC
+    ),
+  test_weight_comparison |>
+    dplyr::transmute(
+      Metric = "Brier score", Model,
+      Unweighted = Brier_score, Weighted = Weighted_Brier
+    )
+) |>
+  dplyr::mutate(
+    Change = Weighted - Unweighted,
+    Model = dplyr::recode(
+      Model,
+      "Baseline logistic regression" = "Baseline LR",
+      "Expanded logistic regression" = "Expanded LR"
+    )
+  )
+
+weight_results_display <- weight_results_table |>
+  dplyr::mutate(
+    Change = round(Change, 4),
+    favorable = dplyr::if_else(
+      Metric == "Brier score", Change < 0, Change > 0
+    ),
+    Change = dplyr::case_when(
+      Change == 0 ~ "0.0000",
+      favorable ~ sprintf(
+        '<strong style="color: #16713C;">%+.4f</strong>', Change
+      ),
+      TRUE ~ sprintf("%+.4f", Change)
+    )
+  ) |>
+  dplyr::select(-favorable)
+
+knitr::kable(
+  weight_results_display,
+  format = "html",
+  escape = FALSE,
+  digits = 4,
+  caption = "Unweighted and survey-weighted performance on the same held-out respondents"
+)
+```
+
+*Change is the weighted score minus the unweighted score. Green marks higher ROC AUC or PR AUC, or a lower Brier score, after weighting. The fitted models and their predictions were unchanged.*
+
+Applying survey weights did not change the model ranking for PR AUC, ROC AUC, or Brier score. The PR AUC gain from adding lifestyle, socioeconomic, and healthcare-access predictors increased from 0.0677 to 0.0815, while the smaller gain from switching to XGBoost increased from 0.0113 to 0.0155. All three models had higher ROC AUC and lower Brier scores under weighted evaluation. These shifts reflect how the same predictions were scored.
+
+```{r}
+#| label: weighted-pr-reference
+
+knitr::kable(
+  data.frame(
+    Evaluation = c("Unweighted", "Survey-weighted"),
+    Diabetes_percent = 100 * c(
+      mean(test_data$diabetes == "Yes"),
+      stats::weighted.mean(test_data$diabetes == "Yes", w = test_weights)
+    )
+  ),
+  digits = 2,
+  col.names = c("Evaluation", "Reported diagnosed diabetes (%)"),
+  caption = "Unweighted and weighted diabetes proportions in the complete-case test set"
+)
+```
+
+In the complete-case test set, 14.68% of respondents reported diagnosed diabetes, compared with 12.48% after applying survey weights, a difference of 2.20 percentage points. This indicates that respondents who reported a diagnosis received lower survey weights on average than those who did not. The weighted proportion also establishes the random-selection precision reference for a weighted precision–recall curve.
+
+Although all three models achieved lower Brier scores after weighting, the weighted proportion reporting diagnosed diabetes also decreased. Because the Brier score averages squared prediction errors across respondents, changes in the relative contribution of positive and negative cases can affect the score even when predictions remain unchanged. Therefore, the lower weighted Brier scores do not necessarily indicate improved predictive ability.
+
+### 4.4 Exploratory Analysis: Training With Survey Weights
+
+We examined whether applying BRFSS sampling weights during training improved predictions from expanded logistic regression and XGBoost. Both versions used the same training respondents and predictors, and XGBoost used the same settings selected earlier. We rescaled the training weights so they averaged 1 while keeping the same ratios between respondents’ weights. We evaluated both versions on the same held-out respondents using the same BRFSS test weights. This exploratory comparison focuses on predictive performance.
+
+```{r}
+#| label: fit-models-with-survey-weights
+
+train_weights <- as.numeric(train_data[["_LLCPWT"]])
+
+stopifnot(
+  length(train_weights) == nrow(train_data),
+  nrow(xgb_train_matrix) == nrow(train_data),
+  all(is.finite(train_weights)),
+  all(train_weights > 0)
+)
+
+train_weights_scaled <- train_weights / mean(train_weights)
+
+weighted_expanded_lr <- stats::glm(
+  expanded_formula,
+  data = train_data,
+  family = stats::quasibinomial(link = "logit"),
+  weights = train_weights_scaled
+)
+
+stopifnot(
+  weighted_expanded_lr$converged,
+  stats::nobs(weighted_expanded_lr) == nrow(train_data)
+)
+
+weighted_dtrain <- xgboost::xgb.DMatrix(
+  xgb_train_matrix,
+  label = as.integer(train_data$diabetes == "Yes"),
+  weight = train_weights_scaled
+)
+
+set.seed(5033)
+weighted_xgb <- fit_xgb(weighted_dtrain, best_xgb)
+
+weighted_fit_predictions <- tibble::tibble(
+  diabetes = test_data$diabetes,
+  survey_weight = test_weights,
+  `Expanded logistic regression` = predict(
+    weighted_expanded_lr, newdata = test_data, type = "response"
+  ),
+  XGBoost = predict(
+    weighted_xgb, xgboost::xgb.DMatrix(xgb_test_matrix)
+  )
+)
+```
+
+```{r}
+#| label: compare-weighted-training
+
+weighted_fit_scores <- weighted_fit_predictions |>
+  tidyr::pivot_longer(
+    cols = -c(diabetes, survey_weight),
+    names_to = "Model",
+    values_to = "probability"
+  ) |>
+  dplyr::group_by(Model) |>
+  dplyr::summarise(
+    `PR AUC` = yardstick::pr_auc_vec(
+      diabetes, probability,
+      event_level = "first", case_weights = survey_weight
+    ),
+    `ROC AUC` = yardstick::roc_auc_vec(
+      diabetes, probability,
+      event_level = "first", case_weights = survey_weight
+    ),
+    `Brier score` = stats::weighted.mean(
+      (probability - (diabetes == "Yes"))^2,
+      w = survey_weight
+    ),
+    .groups = "drop"
+  )
+
+original_fit_scores <- weighted_test_results |>
+  dplyr::filter(Model %in% c("Expanded logistic regression", "XGBoost")) |>
+  dplyr::transmute(
+    Model,
+    `PR AUC` = Weighted_PR_AUC,
+    `ROC AUC` = Weighted_ROC_AUC,
+    `Brier score` = Weighted_Brier
+  )
+
+training_comparison <- dplyr::bind_rows(
+  "Unweighted training" = original_fit_scores,
+  "Weighted training" = weighted_fit_scores,
+  .id = "Training"
+) |>
+  tidyr::pivot_longer(
+    cols = c(`PR AUC`, `ROC AUC`, `Brier score`),
+    names_to = "Metric",
+    values_to = "Score"
+  ) |>
+  tidyr::pivot_wider(names_from = Training, values_from = Score) |>
+  dplyr::mutate(Change = `Weighted training` - `Unweighted training`)
+
+knitr::kable(
+  training_comparison,
+  digits = 4,
+  caption = "Comparison of training approaches using the same survey-weighted test evaluation"
+)
+```
+
+When both training approaches were evaluated on the same survey-weighted test set, using sampling weights during training did not improve either model on the three metrics examined. PR AUC decreased from 0.3755 to 0.3728 for expanded logistic regression and from 0.3910 to 0.3828 for XGBoost. ROC AUC also decreased slightly, and Brier scores increased. XGBoost retained the best scores under both training approaches. These results are exploratory: we kept the XGBoost settings fixed and did not estimate uncertainty for the differences.
+
+### 4.5 Exploratory Analysis: Effect Of Training Sample Size
+
+Following feedback from the course instructor, we investigated how the amount of training data influenced the performance of the three classifiers. We randomly selected 5%, 10%, 25%, 50%, and 75% of the original training set, preserving the proportion of respondents with and without reported diagnosed diabetes.
+
+At each repetition, we randomly selected progressively larger subsets of the original training dataset while preserving the proportion of respondents with diagnosed diabetes. Smaller subsets were retained within larger subsets, allowing us to examine the effect of adding more training respondents. All three models used the same respondents at each sample size to ensure a fair comparison. We also ensured that every categorical predictor level was represented in the smallest subset to avoid prediction errors when evaluating logistic regression. The experiment was repeated five times, and the original full-training results served as the reference.
+
+We kept the 44,706 held-out respondents, predictor definitions, evaluation metrics, and previously selected XGBoost hyperparameters fixed. All models were trained and evaluated without survey weights for this analysis, consistent with the primary comparison. PR AUC was the primary metric; ROC AUC and Brier score were also recorded. Because the XGBoost settings were selected using the full training set and this analysis was added after the main evaluation, the results are exploratory and do not represent independently tuned performance at every sample size.
+
+```{r}
+#| label: learning-curve-fit
+#| message: false
+
+lc_fractions <- c(0.05, 0.10, 0.25, 0.50, 0.75)
+lc_repetitions <- 5L
+
+# Separate the training indices by outcome for stratified sampling.
+lc_class_indices <- split(
+  seq_len(nrow(train_data)), train_data$diabetes
+)
+lc_factor_names <- clean_predictors[
+  vapply(train_data[clean_predictors], is.factor, logical(1))
+]
+lc_observed_levels <- lapply(
+  train_data[lc_factor_names], function(x) unique(as.character(x))
+)
+
+# Take the first fraction of each shuffled outcome group.
+# Using one ordering per repetition creates nested training subsets.
+lc_subset <- function(ordering, fraction) {
+  sort(as.integer(unlist(lapply(ordering, function(idx) {
+    head(idx, round(fraction * length(idx)))
+  }), use.names = FALSE)))
+}
+
+lc_draw_order <- function() {
+  for (attempt in seq_len(1000L)) {
+    ordering <- lapply(lc_class_indices, function(idx) {
+      idx[sample.int(length(idx))]
+    })
+    smallest <- lc_subset(ordering, min(lc_fractions))
+    
+    # Rare categories must be represented for prediction with glm().
+    all_levels_present <- all(vapply(lc_factor_names, function(nm) {
+      all(lc_observed_levels[[nm]] %in%
+            as.character(train_data[[nm]][smallest]))
+    }, logical(1)))
+    
+    if (all_levels_present) return(ordering)
+  }
+  stop("Could not draw a smallest subset containing all factor levels.")
+}
+
+# Reuse the original XGBoost encoding and fixed test matrix.
+stopifnot(
+  nrow(xgb_train_matrix) == nrow(train_data),
+  nrow(xgb_test_matrix) == nrow(test_data),
+  identical(colnames(xgb_train_matrix), colnames(xgb_test_matrix))
+)
+lc_dtest <- xgboost::xgb.DMatrix(xgb_test_matrix)
+
+lc_score <- function(model_name, probability) {
+  stopifnot(
+    length(probability) == nrow(test_data),
+    all(is.finite(probability)),
+    all(probability >= 0 & probability <= 1)
+  )
+  
+  tibble::tibble(
+    Model = model_name,
+    ROC_AUC = yardstick::roc_auc_vec(
+      test_data$diabetes, probability, event_level = "first"
+    ),
+    PR_AUC = yardstick::pr_auc_vec(
+      test_data$diabetes, probability, event_level = "first"
+    ),
+    Brier_score = mean(
+      (probability - (test_data$diabetes == "Yes"))^2
+    )
+  )
+}
+
+lc_fit_subset <- function(idx) {
+  subset_train <- train_data[idx, , drop = FALSE]
+  
+  # Refit both logistic models with their original formulas.
+  baseline_fit <- stats::glm(
+    stats::formula(baseline_lr),
+    data = subset_train, family = stats::binomial()
+  )
+  expanded_fit <- stats::glm(
+    expanded_formula,
+    data = subset_train, family = stats::binomial()
+  )
+  stopifnot(
+    baseline_fit$converged, expanded_fit$converged,
+    stats::nobs(baseline_fit) == length(idx),
+    stats::nobs(expanded_fit) == length(idx)
+  )
+  
+  # Refit XGBoost using the same settings and the same subset.
+  subset_dtrain <- xgboost::xgb.DMatrix(
+    xgb_train_matrix[idx, , drop = FALSE],
+    label = as.integer(subset_train$diabetes == "Yes")
+  )
+  subset_xgb <- fit_xgb(subset_dtrain, best_xgb)
+  
+  dplyr::bind_rows(
+    lc_score("Baseline logistic regression", predict(
+      baseline_fit, newdata = test_data, type = "response"
+    )),
+    lc_score("Expanded logistic regression", predict(
+      expanded_fit, newdata = test_data, type = "response"
+    )),
+    lc_score("XGBoost", predict(subset_xgb, lc_dtest))
+  )
+}
+
+lc_runs <- dplyr::bind_rows(lapply(seq_len(lc_repetitions), function(rep_id) {
+  set.seed(5040 + rep_id)
+  ordering <- lc_draw_order()
+  
+  dplyr::bind_rows(lapply(seq_along(lc_fractions), function(j) {
+    fraction <- lc_fractions[j]
+    idx <- lc_subset(ordering, fraction)
+    
+    set.seed(5100 + 10L * rep_id + j)
+    message("Learning curve: repeat ", rep_id, ", ",
+            100 * fraction, "% (n = ", length(idx), ")")
+    
+    lc_fit_subset(idx) |>
+      dplyr::mutate(
+        Repetition = rep_id,
+        Training_fraction = fraction,
+        Training_n = length(idx),
+        Training_diabetes_percent = 100 * mean(
+          train_data$diabetes[idx] == "Yes"
+        )
+      )
+  }))
+}))
+
+# The already fitted full-sample models are the 100% reference.
+lc_full <- test_results |>
+  dplyr::mutate(
+    Repetition = 1L,
+    Training_fraction = 1,
+    Training_n = nrow(train_data),
+    Training_diabetes_percent = 100 * mean(train_data$diabetes == "Yes")
+  )
+
+lc_results <- dplyr::bind_rows(lc_runs, lc_full)
+stopifnot(
+  nrow(lc_results) == 3L * (length(lc_fractions) * lc_repetitions + 1L),
+  all(is.finite(lc_results$PR_AUC)),
+  all(is.finite(lc_results$ROC_AUC)),
+  all(is.finite(lc_results$Brier_score))
+)
+```
+
+```{r}
+#| label: learning-curve-summary
+
+lc_model_order <- c(
+  "Baseline logistic regression",
+  "Expanded logistic regression",
+  "XGBoost"
+)
+
+lc_summary <- lc_results |>
+  dplyr::mutate(Model = factor(Model, levels = lc_model_order)) |>
+  dplyr::group_by(Training_fraction, Training_n, Model) |>
+  dplyr::summarise(
+    Repetitions = dplyr::n(),
+    Diabetes_percent = mean(Training_diabetes_percent),
+    Mean_PR_AUC = mean(PR_AUC),
+    SD_PR_AUC = stats::sd(PR_AUC),
+    Mean_ROC_AUC = mean(ROC_AUC),
+    Mean_Brier = mean(Brier_score),
+    .groups = "drop"
+  )
+
+# Show each model's mean PR AUC and the variation across repeated draws.
+lc_pr_table <- lc_summary |>
+  dplyr::mutate(
+    PR_AUC_label = ifelse(
+      Repetitions == 1L,
+      sprintf("%.4f", Mean_PR_AUC),
+      sprintf("%.4f (%.4f)", Mean_PR_AUC, SD_PR_AUC)
+    ),
+    Model = factor(Model, levels = lc_model_order,
+                   labels = c("Baseline LR", "Expanded LR", "XGBoost"))
+  ) |>
+  dplyr::select(
+    Training_fraction, Training_n, Model, PR_AUC_label
+  ) |>
+  tidyr::pivot_wider(names_from = Model, values_from = PR_AUC_label) |>
+  dplyr::arrange(Training_fraction) |>
+  dplyr::mutate(Training_fraction = scales::percent(Training_fraction))
+
+knitr::kable(
+  lc_pr_table,
+  col.names = c("Training data", "Respondents",
+                "Baseline LR", "Expanded LR", "XGBoost"),
+  caption = "Held-out PR AUC: mean (standard deviation) over five stratified training subsets; 100% is the original full-training result."
+)
+```
+
+<details>
+
+<summary>View secondary metrics and outcome proportions</summary>
+
+```{r}
+#| label: learning-curve-secondary-metrics
+
+lc_summary |>
+  dplyr::transmute(
+    Training_data = scales::percent(Training_fraction),
+    Respondents = Training_n,
+    Model = factor(Model, levels = lc_model_order,
+                   labels = c("Baseline LR", "Expanded LR", "XGBoost")),
+    Diabetes_percent,
+    Mean_ROC_AUC,
+    Mean_Brier
+  ) |>
+  knitr::kable(
+    digits = 4,
+    col.names = c("Training data", "Respondents", "Model",
+                  "Diabetes (%)", "ROC AUC", "Brier score"),
+    caption = "Training outcome proportions and mean held-out ROC AUC and Brier scores"
+  )
+```
+
+</details>
+
+```{r}
+#| label: fig-training-sample-size
+#| fig-cap: "Learning curves for the three classifiers on the same held-out test set. Points show mean PR AUC over five stratified draws; error bars show ±1 standard deviation. The 100% points are the original full-training results."
+#| fig-width: 8
+#| fig-height: 4.5
+
+ggplot2::ggplot(
+  lc_summary,
+  ggplot2::aes(
+    x = Training_fraction, y = Mean_PR_AUC,
+    color = Model, group = Model
+  )
+) +
+  ggplot2::geom_line(linewidth = 0.85) +
+  ggplot2::geom_errorbar(
+    data = dplyr::filter(lc_summary, Repetitions > 1L),
+    ggplot2::aes(
+      ymin = Mean_PR_AUC - SD_PR_AUC,
+      ymax = Mean_PR_AUC + SD_PR_AUC
+    ),
+    width = 0.018, linewidth = 0.55
+  ) +
+  ggplot2::geom_point(size = 2.8) +
+  ggplot2::scale_x_continuous(
+    breaks = c(lc_fractions, 1), labels = scales::label_percent()
+  ) +
+  ggplot2::scale_color_manual(
+    values = c("#E66161", "#169B45", "#527DE7")
+  ) +
+  ggplot2::labs(
+    x = "Percentage of original training respondents",
+    y = "Held-out PR AUC",
+    color = NULL
+  ) +
+  ggplot2::theme_minimal(base_size = 12) +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+Figure 8 illustrates how predictive performance changes with the number of training respondents. Baseline logistic regression was relatively insensitive to training sample size, with PR AUC increasing only from 0.2983 to 0.2999. Expanded logistic regression also approached a plateau relatively early, increasing from 0.3606 at 5% to 0.3676 with the full training dataset.
+
+In contrast, XGBoost benefited more substantially from additional training data, with PR AUC increasing from 0.3522 to 0.3789. Expanded logistic regression achieved higher mean PR AUC at 5% and 10% of the training data, while XGBoost outperformed it from 25% onward. This pattern suggests that the more complex model may require more training observations to learn useful nonlinear relationships and interactions.
+
+However, the improvement in XGBoost performance diminished as the training sample increased. Using only 50% of the training dataset (89,410 respondents), XGBoost achieved a mean PR AUC of 0.3780, compared with 0.3789 using all 178,820 respondents. ROC AUC and Brier score showed similar trends. These findings suggest that substantial reductions in training sample size may be possible with relatively little loss of predictive performance under the model settings examined.
+
+Error bars represent one standard deviation across five repeated training subsets, indicating how sensitive model performance was to the selection of training respondents. These error bars describe variability rather than confidence intervals. XGBoost hyperparameters were kept unchanged across sample sizes, so the results describe performance under the selected settings and may differ if models are tuned separately at each sample size.
+
+## 5. Conclusion {#sec-conclusion}
+
+In the 2025 BRFSS complete-case test set, lifestyle, socioeconomic, and healthcare-access variables improved classification of self-reported diagnosed diabetes beyond age group, sex, and BMI. Adding these predictors to logistic regression increased held-out PR AUC from 0.2999 to 0.3676. Using XGBoost with the same predictors increased it further to 0.3789. The larger gain came from adding predictors rather than switching models.
+
+In the XGBoost permutation analysis, shuffling age group and BMI individually produced the largest decreases in held-out PR AUC. Alcohol use frequency and time since last checkup ranked highest among the added predictors.
+
+Applying BRFSS sampling weights during evaluation preserved the model ranking across PR AUC, ROC AUC, and Brier score. In a separate exploratory analysis, using weights during training did not improve the observed weighted test scores for either expanded logistic regression or XGBoost under the settings examined.
+
+The exploratory learning curve analysis further demonstrated that the benefit of model complexity depended on training sample size. Expanded logistic regression performed better with smaller training subsets, whereas XGBoost benefited more from additional observations. Nevertheless, XGBoost achieved nearly its full-training performance using only half of the training respondents (PR AUC: 0.3780 versus 0.3789), suggesting diminishing returns from increasing sample size.
+
+BRFSS captures a snapshot of each respondent. For example, if someone reported both low physical activity and a diabetes diagnosis, we cannot tell whether their activity level changed before or after diagnosis. The models therefore classify whether respondents reported an existing diagnosis. Predicting future onset would require following people who were initially free of diabetes. Access to care may also affect who gets tested and diagnosed, and thus who can report a diagnosis in the survey.
+
+The analysis included only respondents with complete predictor data. For example, if uninsured respondents were more likely to skip the income question, they could be underrepresented even after weighting. Future work could use multiple imputation to assess how excluding respondents with missing predictors affected the findings. Evaluating the models on a separate BRFSS survey year would also test whether the results hold in a new sample.
+
+## 6. References {#sec-references}
+
+\[1\] World Health Organization, “Diabetes,” Nov. 14, 2024. \[Online\]. Available: <https://www.who.int/news-room/fact-sheets/detail/diabetes> [who.int](https://www.who.int/news-room/fact-sheets/detail/diabetes?country=us&utm_source=chatgpt.com)
+
+\[2\] F. Hill-Briggs et al., “Social Determinants of Health and Diabetes: A Scientific Review,” *Diabetes Care*, vol. 44, no. 1, pp. 258–279, 2021. doi: [10.2337/dci20-0053](https://doi.org/10.2337/dci20-0053?utm_source=chatgpt.com).
+
+\[3\] X. Zhang et al., “The missed patient with diabetes: How access to health care affects the detection of diabetes,” *Diabetes Care*, vol. 31, no. 9, pp. 1748–1753, 2008. doi: [10.2337/dc08-0572](https://doi.org/10.2337/dc08-0572).
+
+\[4\] Centers for Disease Control and Prevention, “2025 BRFSS survey data and documentation,” Sep. 9, 2026. Accessed: Dec. 16, 2026. \[Online\]. Available: [https://www.cdc.gov/brfss/annual_data/annual_2025.html](https://www.cdc.gov/brfss/annual_data/annual_2025.html?utm_source=chatgpt.com). [2025 BRFSS Survey Data and Documentation](https://www.cdc.gov/brfss/annual_data/annual_2025.html?utm_source=chatgpt.com)
+
+\[5\] Centers for Disease Control and Prevention, “Weighting the BRFSS data,” 2025 BRFSS weighting documentation. Accessed: Dec. 16, 2026. \[Online\]. Available: [https://www.cdc.gov/brfss/annual_data/2025/pdf/2025-Weighting-Description-508.pdf](https://www.cdc.gov/brfss/annual_data/2025/pdf/2025-Weighting-Description-508.pdf?utm_source=chatgpt.com). [cdc.gov](https://www.cdc.gov/brfss/annual_data/2025/pdf/2025-Weighting-Description-508.pdf?utm_source=chatgpt.com)
+
+\[6\] T. Saito and M. Rehmsmeier, “The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets,” *PLOS ONE*, vol. 10, no. 3, Mar. 2015, Art. no. e0118432, doi: [10.1371/journal.pone.0118432](https://doi.org/10.1371/journal.pone.0118432).
+
+\[7\] T. Chen and C. Guestrin, “XGBoost: A scalable tree boosting system,” in *Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discov. Data Min. (KDD)*, 2016, pp. 785–794, doi: [10.1145/2939672.2939785](https://doi.org/10.1145/2939672.2939785). [tandfonline.com](https://www.tandfonline.com/servlet/linkout?type=Scholix&url=https%3A%2F%2Fdx.doi.org%2F10.1145%252F2939672.2939785&utm_source=chatgpt.com)

@@ -1,19 +1,61 @@
-# BMIN5030 Final Project
+# BMIN 5030 Final Project — Classifying Self-Reported Diabetes in BRFSS 2025
 
-This repository contains templates for the final written report and GitHub repository. Follow the instructions below to clone this repository, and then turn in your final project's code via a pull request to this repository.
+**Qijia Ge | University of Pennsylvania | Fall 2026**
 
-1. To start, **fork** this BMIN503_Final_Project repository.
-1. **Clone** the forked repository to your computer.
-1. Modify the files provided, add your own, and **commit** changes to complete your final project.
-1. **Push**/sync the changes up to your GitHub account.
-1. Create a **pull request** on this, the original BMIN503_Final_Project, repository to turn in your final project.
+## Project Overview
 
+This project investigates whether lifestyle, socioeconomic, and healthcare-access characteristics improve classification of self-reported diagnosed diabetes beyond age, sex, and BMI using the 2025 BRFSS dataset.
 
-Follow the instructions [here][forking] if you are unsure what the above steps mean.
+## Final Report
 
-DUE DATE FOR FINAL VERSION: 12/18/25 11:59PM EST. This is a hard deadline. Turn in whatever you have by this date.
+- [Quarto source](BMIN-5030-Final-Project-final.qmd) — complete analysis, R code, and documentation.
+- [Rendered HTML report](BMIN-5030-Final-Project-final.html) — download and open in a browser.
+- [Stylesheet](styles.css) — custom CSS for report formatting.
+- [Images](images/) — supporting visual assets used in the report.
 
+## Methods
 
-<!-- Links -->
-[forking]: https://guides.github.com/activities/forking/
+Using 223,526 respondents with complete predictor information, we compared:
 
+- Baseline logistic regression
+- Expanded logistic regression
+- XGBoost
+
+The analysis included data preprocessing, stratified five-fold cross-validation, hyperparameter tuning, held-out test evaluation, permutation feature importance, survey-weighted sensitivity analyses, and learning curves.
+
+## Key Results
+
+| Model | ROC AUC | PR AUC | Brier Score |
+|---|---:|---:|---:|
+| Baseline logistic regression | 0.7399 | 0.2999 | 0.1144 |
+| Expanded logistic regression | 0.7896 | 0.3676 | 0.1079 |
+| XGBoost | 0.7950 | 0.3789 | 0.1067 |
+
+Adding predictors contributed more to classification performance than increasing model complexity. Survey-weighted evaluation preserved the model rankings. Learning curve analysis showed that XGBoost achieved a mean PR AUC of 0.3780 using only 50% of the original training data, compared with 0.3789 using the full training dataset.
+
+## Reproducing the Analysis
+
+1. Clone this repository or download it as a ZIP file to preserve the original directory structure.
+2. Install R and Quarto.
+3. Install the required R packages:
+
+   ```r
+   install.packages(c(
+     "dplyr", "ggplot2", "haven", "knitr",
+     "rsample", "scales", "tibble", "tidyr",
+     "xgboost", "yardstick"
+   ))
+   ```
+
+4. Download the dataset from the [CDC 2025 BRFSS data page](https://www.cdc.gov/brfss/annual_data/annual_2025.html).
+5. Extract `LLCP2025.XPT` into the project directory.
+6. Ensure that `styles.css` and the `images/` directory remain in their original locations relative to the QMD file before rendering.
+7. Render the QMD file in RStudio or run:
+
+   ```bash
+   quarto render BMIN-5030-Final-Project-final.qmd
+   ```
+
+## Limitations
+
+BRFSS is a cross-sectional survey. The models classify existing self-reported diagnosed diabetes and do not forecast future diabetes onset. Complete-case exclusions and self-reported responses may also limit generalizability.
