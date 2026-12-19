@@ -1,7 +1,7 @@
 ---
-title: "Your Title"
+title: "Risk Factors for Survival in Orphaned Songbirds Receiving Wildlife Rehabilitation Care"
 subtitle: "BMIN5030 Final Project"
-author: "FirstName LastName"
+author: "Michael Lyons"
 format: html
 editor: visual
 number-sections: true
@@ -10,26 +10,1224 @@ embed-resources: true
 
 ------------------------------------------------------------------------
 
-Use this template to complete your project throughout the course. Your Final Project presentation will be based on the contents of this document. Replace the title/name above and text below with your own, but keep the headers. Feel free to change the theme and other display settings, although this is not required.
-
 ## Overview {#sec-overview}
 
-Give a brief a description of your project and its goal(s), what data you are using to complete it, and what two faculty/staff in different fields you have spoken to about your project with a brief summary of what you learned from each person. Include a link to your final project GitHub repository.
+Wildlife rehabilitators care for millions of animals each year. One of the most common reasons a wild animal is admitted into wildlife rehabilitation is orphaning. Despite great advances in the care of orphaned wildlife under rehabilitation, there are still many mortalities. Understanding risk factors for mortality in orphaned animals could help wildlife rehabilitators target their resources better and shine light on species or intake situations that require different protocols. This project will aim to identify whether species and weight at admission as compared to adult weight are risk factors for mortality in orphaned wild birds. The data utilized will be from the Bird Center of Michigan patient records in WILD-ONe from 2018 to 2023. An agreement with the Bird Center of Michigan was made to use this data. The results of this project will be used by the Bird Center of Michigan to better understand mortality in their patients and review and adapt care protocols for more vulnerable species and individuals.
+
+**Faculty consultations:**
+
+1.  Prof. Louise Moncla: Louise posed questions on the data and how data would be analyzed. She asked how many birds per species are admitted to the center per unit time and how that impacts the power to detect differences. She also asked whether there were changes in intake procedure over the course of the study and how that would impact the statistics. In the future, I would like to include a power analysis for species differences and investigate the effects of intake year more closely. My discussion with her on missingness and lack of data did help me think about how to combine data from different species with low sample sizes.
+2.  Prof. John Holmes: Originally I was planning to investigate whether there are trends in weight gain in birds that survive vs die. John brought up some important points on how challenging this analysis would be due to not knowing the age at intake, species having different weights, and the varying times birds are at the center. I would still like to investigate this question, but it is beyond the scope of this project. As a result, I will be investigating whether weight at intake (as a percent of adult weight) is a risk factor.
+
+GitHub repository: https://github.com/MichaelLyonsGuizado/BMIN5030_Final_Project.git
 
 ## Introduction {#sec-introduction}
 
-Describe the problem addressed, its significance, and some background to motivate the problem. This should extend what is in the @sec-overview.
+Wildlife rehabilitators care for millions of wild animals each year, with the goal of releasing these animals back into the wild (Mullineaux and Pawson, 2023; Cope et al., 2022). A large share of these animals are in need of care due to human causes such as habitat disturbances, invasive species, window strikes, or car accidents (Miller et al., 2023). Orphaning is one of the most common reasons an animal arrives to a wildlife rehabilitation center and these animals often have a better chance of survival than injured animals (Duffy, 2020; Mullineaux and Pawson, 2023; Bhom et al., 2026). However, mortality can still be high: 40% at rehabilitation centers in Australia and 30-51% mortality in songbirds at centers in New York (Kwok et al., 2021; Hanson et al., 2021).
 
-Explain why your problem is interdisciplinary, what fields can contribute to its understanding, and incorporate background related to what you learned from meeting with faculty/staff.
+Due to an overall lack of funding for wildlife rehabilitation, few studies have investigated patient factors impacting orphaned bird survival under care. Morten et al. found that body condition at intake and rate of weight gain were associated with survival in African Penguin chicks taken into rehabilitation care (2017). A separate study on African Penguins found that older chicks were more likely to survive than younger chicks (Vanstreels et al., 2019). In a more general study of birds at a wildlife rehabilitation center in Costa Rica, birds in the nestling life stage were less likely to survive to release than other age groups (Costa et al., 2023). In a systematic review of risk factors for surival, Cope et al. found that risk factors likely varied by species, however, this study did not focus on orphaned birds (2022). Given how common orphaning is and how high mortality rates are, investigating what factors are associated with survival and identifying what species are more likely to die under care could help rehabilitaition centers understand which animals may need more care, how resources could be allocated more effectively, and where to focus efforts on designing new species or age/weight specific protocols to achieve higher survival.
+
+This project aims to answer the following questions:
+
+1.  Is species associated with survival to release in orphaned songbirds receiving wildlife rehabilitation care?
+2.  Is weight at intake associated with survival to release in orphaned songbirds receiving wildlife rehabilitation care?
+
+In answering these questions we will adjust for life stage and admission year.
+
+Understanding orphaned bird mortality under wildlife rehabilitation is an interdisciplinary problem. Veterinary medicine and knowledge of wildlife rehabilitation is needed to identify potential risk factors while epidemiology can be used to understand whether these risk factors are actually correlated with survival or mortality. Once risk factors are identified, veterinary medical knowledge will be needed to understand the clinical importance of these risk factors. Providing recommendations for protocols will again be interdisciplinary as it will rely on wildlife ecology to determine how protocols could be adapted to match wild parental care as well as business/organizational management to understand the costs of care for high risk birds and how intake procedures or adapted protocols may impact the financial stability of a wildlife rehabilitation center.
 
 ## Methods {#sec-methods}
 
-Describe the data used and general methodological approach used to address the problem described in the @sec-introduction. Subsequently, incorporate full R code necessary to retrieve and clean data, and perform analysis. Be sure to include a description of code so that others (including your future self) can understand what you are doing and why.
+The following R packages were used for data cleaning and exploration:
+
+```{r}
+#load necessary packages
+library(readxl)
+library(tidyverse)
+library(gtsummary)
+library(ggplot2)
+```
+
+### Dataset
+
+Patient records from the Bird Center of Michigan were used to investigate our research questions. Data was retrieved by downloading records from WildOne.org. All patient records for birds in the egg, hatchling, fledgling, and juvenile life stages were downloaded in a csv file.
+
+```{r}
+#read in data
+bird_raw <- read.csv("/Users/milyons/Library/CloudStorage/OneDrive-PennO365/FMT_RCT_birdcenter/epi_project/data/raw/custom-report.csv")
+```
+
+### Data Cleaning
+
+After downloading the patient records, the data needs to be filtered and cleaned to the records we need. We will be filtering for birds that entered care at the Bird Center between 2018 to 2023. Additionally, we will select for the columns that contain our variables of interest. We will then add a species name column combining the currently separated genus and species variables.
+
+```{r}
+#filter for the dates of interest (2018 - 2023), 2023 was when the database stopped being used.
+bird_raw <- bird_raw |> filter(mdy(Date.Admitted) >= mdy("01/01/2018"))
+
+#Select only the columns of interest
+#First, need to see the column names
+colnames(bird_raw)
+#now only selecting columns of interest. Will need to select the earliest weight.record later.
+bird_cleaned <- bird_raw |> select(Case.Number, Species, Genus, Life.Stage, Date.Found, Time.Found, Date.Admitted, Time.Admitted, Weight.Record...Date, Weight.Record...Time, Weight.Record...Weight, Weight.Record...Comments, Disposition, Time.Euthanized, Time.Died, Date.Dispositioned)
+
+#combine species and genus columns together, also needed to get rid of extra spaces
+bird_cleaned <- bird_cleaned |> mutate(across(c(Genus, Species), str_trim)) |> unite("full_species", Genus, Species)
+```
+
+Next, we need to filter out transferred birds as the outcome is unknown for these birds. The Bird Center of Michigan specializes the rehabilitation of songbirds (passerines) and similarly sized non-raptor species (e.g. pigeons, woodpeckers, and hummingbirds). Other species are transferred to different wildlife centers, if they survived long enough to be transferred. As a result, including these species would introduce significant bias as only birds that died would be in the bird center dataset. Thus, after filtering out transferred birds, we excluded non-passerines that had no individuals of the species being released by the Bird Center. BirdLife International is a partnership of conservation organizations that standardizes bird taxonomy and produces guidelines on all bird species taxonomic groupings. We used their taxonomy information to identify non-passeriformes species.
+
+```{r}
+#filter out transferred birds
+bird_cleaned <- bird_cleaned |> filter(Disposition != "Transferred")
+
+#identify species that never survived
+species_never_survived <- bird_cleaned |> group_by(full_species) |> filter(!any(Disposition == "Released", na.rm = TRUE)) |> distinct(full_species)
+
+#most non-passerines get transferred at the bird center if they don't die in captivity or are euthanized. This is due to the nature of the center only accepting songbirds (passerines) and similarly sized birds. For all species that have never been released (species_never_survived), we identified non-passerines to filter them out.
+#Reading in a csv file of taxonomy from BirdLife International to identify non-passerines
+taxonomy <- read.csv("/Users/milyons/Library/CloudStorage/OneDrive-PennO365/FMT_RCT_birdcenter/epi_project/data/raw/BirdLife_taxonomic_checklist.csv")
+#creating a data frame with just passerine species
+passerine_species <- taxonomy |> filter(Order == "PASSERIFORMES")
+passerine_species <- passerine_species |> mutate(Scientific.name = str_replace_all(str_squish(Scientific.name), " ", "_"))
+passerine_species <- passerine_species |> pull(Scientific.name)
+
+#now identifying the species that are not passerines in the never survived group using the dataframe I made of passerine species
+non_passerines <- species_never_survived |> filter(!full_species %in% passerine_species) |> pull(full_species)
+
+#filter out the species that are not passerines from the Bird Center dataset
+bird_cleaned <- bird_cleaned |> filter(!full_species %in% non_passerines)
+```
+
+Originally, we planned to filter out cases where eggs never hatched because we were interested in how species impacts survival at the center while under care and eggs that never hatched, don't have the chance to receive care aside from incubation. However, when I checked whether any eggs had hatched and survived to release, I found that none did. This suggests that either successfully incubating eggs in captivity is extremely difficult for all species, the eggs taken in to the Bird Center are mostly non-viable, and/or the birds that enter the center as eggs are really hard to rear once they hatch. After checking how many eggs hatched, we found only 3 did, all of which died shortly after. We did not want the egg life stage to influence our species survival and the sample size was too small for including egg as a category in our logistic regression models, so we filtered out all "birds" that entered the center as eggs. Then we set life stage as a factor for later inclusion in the logistic regression models.
+
+```{r}
+#filter out any cases where the egg never hatched, we aren't interested in these cases because we want to know if species impact survival at the center while under care, eggs that do not hatch never have the chance to be under care. 
+
+#check if any eggs ever hatched and survived
+filter(bird_cleaned, Life.Stage == "Egg" & Disposition == "Released")
+#check if any eggs ever hatched at all
+filter(bird_cleaned, Life.Stage == "Egg" & Weight.Record...Weight > 0)
+#No eggs survived to release and very few eggs hatched at all. So filtering out all birds that came in as an egg. 
+bird_cleaned <- bird_cleaned |> filter(!Life.Stage == "Egg")
+
+#set life.stage as a factor for later analysis
+bird_cleaned <- bird_cleaned |> mutate(
+  Life.Stage = factor(str_trim(Life.Stage), levels = c("Hatchling", "Fledgling", "Juvenile")))
+```
+
+Next, we filtered out cases where the bird died or was euthanized on the intake day. These birds didn't have the opportunity to receive full care at the bird center and any possible changes in protocols would be very unlikely to improve survival among these birds. Additionally, we had to de-duplicate some entries.
+
+```{r}
+#want to filter out cases where the bird died or was euthanized the same day as intake because those cases didn't receive full care at the bird center and results from them would be misleading for our question.  
+bird_cleaned <- bird_cleaned |> filter(!Date.Admitted == Date.Dispositioned)
+
+#there are some duplicates that represent the same bird, need to get rid of duplicate Case.Numbers but keep the entry for weight from the earliest date and time. so filter for the entry where date.admitted =weight.record...Date and then the minimal weight.record...time. 
+bird_cleaned_unique <- bird_cleaned |> 
+  filter(mdy(Date.Admitted) == mdy(Weight.Record...Date)) |> 
+  slice_min(
+    order_by = parse_time(Weight.Record...Time, "%I:%M %p"), 
+    by = Case.Number, 
+    with_ties = TRUE
+  )
+#kept duplicates so I can check for errors. Seeing if any entries have different weights.
+duplicates <- bird_cleaned_unique |> 
+  filter(n_distinct(Weight.Record...Weight) > 1, .by = Case.Number)
+#Quite a few, want to see how many cases to see if I should manually check
+duplicates |> 
+  filter(n() > 1, .by = Case.Number) |> 
+  summarise(
+    n_rows = n(),
+    unique_weights = n_distinct(Weight.Record...Weight),
+    weights_differ = unique_weights > 1,
+    .by = Case.Number
+  ) |> 
+  count(weights_differ)
+#only 14 duplicated case numbers so I can manually look these up and see the problem with the weight
+distinct(duplicates, Case.Number)
+
+# "18-0109644", take lower weight. two entries for same date and time at intake, one is clearly a mistake (too high to be possible with the other weights). 
+# 18-0109645 take higher weight. does not have a duplicate in the database, correct weight is 52.1 (again the other weight is not possible)
+# 19-0026935 take lower weight. both weights are possible and very close to eachother, just choose the lowest, seems like was just weighed twice by accident. 
+# 20-0023845 take lower weight, larger weight is impossible. (the units are in kilograms which is wrong, should be grams for every bird)
+# 20-0025465 - take lower weight, duplicates are almost the same exact weight just accidently taken by two different people. 
+# 20-0060037 - take higher weight. for some reason as two weights listed here but in the database there is only one weight, the larger one is accurate in this case. Somehow deleted weights must show up in the downloads but not in the database online. 
+# 20-0063258 take higher weight. same as above, larger weight is accurate 
+# 21-0032679, take higher weight, must have been an accident in inputting, the larger weight is accurate smaller one is impossible
+# 21-0047111 take higher weight. close to same weights, but only the higher one is in the database so take that one.
+# 21-0047704 - has irreconcilable errors, filter out
+# 21-0052434 - take lower weight, both plausible 
+#22-0043519 - take higher weight, the lower one is impossible, must have been error. 
+#22-0056801 - take lower weight, the higher one seems to be duplicated by accident from a PM weight. 
+#23-0015135 - higher weight is the one in database, other weight is messed up. 
+
+# Making a list for the case numbers that have the same rule applied to it (when I want the lower vs higher weight to be taken)
+take_lower <- c("18-0109644", "19-0026935", "20-0023845", "20-0025465", "21-0052434", "22-0056801")
+
+take_higher <- c("18-0109645", "20-0060037", "20-0063258", "21-0032679", "21-0047111", "22-0043519", "23-0015135")
+
+# Filtering out the case that was impossible, applying the selections for weights on the duplicates. 
+bird_cleaned_unique <- bird_cleaned_unique |> 
+  filter(
+    mdy(Date.Admitted) == mdy(Weight.Record...Date),
+    Case.Number != "21-0047704"
+  ) |> 
+  filter(
+    case_when(
+      Case.Number %in% take_lower  ~ Weight.Record...Weight == min(Weight.Record...Weight, na.rm = TRUE),
+      Case.Number %in% take_higher ~ Weight.Record...Weight == max(Weight.Record...Weight, na.rm = TRUE),
+      .default = TRUE
+    ),
+    .by = Case.Number
+  ) |> 
+  distinct(Case.Number, .keep_all = TRUE)
+
+#realized after getting a summary count of cases per species that there was a problem. After this filtering there was significantly less cases. After investigating where cases were lost, it was due to wrong admit dates, first weight being taken morning after, or lots of missing weights - not a consistent pattern.
+weighed_after_admit <- bird_cleaned |> 
+  mutate(
+    admit_date  = mdy(Date.Admitted),
+    weight_date = mdy(Weight.Record...Date)
+  ) |> 
+  filter(
+    !any(weight_date == admit_date, na.rm = TRUE),
+    any(weight_date > admit_date, na.rm = TRUE),
+    .by = Case.Number
+  )
+distinct(weighed_after_admit, Case.Number)
+
+#Need to quantify how many fall into each pattern. 1) For admit date being wrong, we can find how many the first weigh date is before the admit date. 2) for weights taken morning after, find those that first weight date is the day after admit. 3) for missing weight info, find the number of cases where weights are beyond 1 day. 4) cases with no weight information.  
+case_weight_summary <- bird_cleaned |> 
+  mutate(
+    admit_date  = mdy(Date.Admitted),
+    weight_date = mdy(Weight.Record...Date)
+  ) |> 
+  summarise(
+    full_species      = first(full_species),
+    Disposition       = first(Disposition),
+    admit_date        = first(admit_date),
+    first_weight_date = if (all(is.na(weight_date))) as.Date(NA) else min(weight_date, na.rm = TRUE),
+    days_diff         = as.numeric(first_weight_date - admit_date),
+    .by = Case.Number
+  ) |> 
+  mutate(
+    pattern = case_when(
+      is.na(first_weight_date) ~ "0) Never weighed (all weight dates NA)",
+      days_diff == 0           ~ "Baseline: Weighed on admit date",
+      days_diff < 0            ~ "1) Wrong admit date (first weight before admit)",
+      days_diff == 1           ~ "2) Weighed morning/day after (1 day post-admit)",
+      days_diff > 1            ~ "3) Missing intake weight (first weight >1 day later)"
+    )
+  )
+case_weight_summary |> 
+  count(pattern)
+
+never_weighed_cases <- bird_cleaned |> 
+  filter(
+    all(is.na(Weight.Record...Weight) | Weight.Record...Weight == ""),
+    .by = Case.Number
+  ) |> 
+  distinct(Case.Number, .keep_all = TRUE)
+
+#the never weighed cases cannot be used for weight on intake as a risk factor, but they can be used for species as a risk factor. Need to create separate dataframes for the different questions. 
+```
+
+#### Creating the data frame for weight on intake analysis
+
+The data frame for weight on intake is a subset of the larger dataset used for investigating the association between species and survival because it selects for cases that had weights taken on intake.
+
+```{r}
+#Cleaning data frame for weight at admit question use
+Weight_DF <- bird_cleaned |> 
+  mutate(
+    admit_date  = mdy(Date.Admitted),
+    weight_date = mdy(Weight.Record...Date),
+    weight_time = parse_time(na_if(str_trim(Weight.Record...Time), ""), "%I:%M %p")
+  ) |> 
+  filter(!is.na(weight_date)) |> 
+  slice_min(order_by = weight_date, by = Case.Number, with_ties = TRUE) |> 
+  filter(
+    if (all(is.na(weight_time))) TRUE else weight_time == min(weight_time, na.rm = TRUE),
+    .by = Case.Number
+  ) |> 
+  filter(as.numeric(weight_date - admit_date) <= 1)
+
+#Like I did above I need to look into the duplicates:
+#kept duplicates so I can check for errors. Seeing if any entries have different weights.
+duplicates2 <- Weight_DF |> 
+  filter(n_distinct(Weight.Record...Weight) > 1, .by = Case.Number)
+#Quite a few, want to see how many cases to see if I should manually check
+duplicates2 |> 
+  filter(n() > 1, .by = Case.Number) |> 
+  summarise(
+    n_rows = n(),
+    unique_weights = n_distinct(Weight.Record...Weight),
+    weights_differ = unique_weights > 1,
+    .by = Case.Number
+  ) |> 
+  count(weights_differ)
+
+#Check if the duplicates that have different weights are the same as above (where I already wrote the code on how to deal with them)
+distinct(duplicates2, Case.Number)
+
+#same duplicated cases as above, so I can treat these duplicates the same way. 
+Weight_DF <- Weight_DF |> 
+  filter(Case.Number != "21-0047704") |> 
+  filter(
+    case_when(
+      Case.Number %in% take_lower  ~ Weight.Record...Weight == min(Weight.Record...Weight, na.rm = TRUE),
+      Case.Number %in% take_higher ~ Weight.Record...Weight == max(Weight.Record...Weight, na.rm = TRUE),
+      .default = TRUE
+    ),
+    .by = Case.Number
+  ) |> 
+  distinct(Case.Number, .keep_all = TRUE)
+```
+
+Now, since we have different species the raw weight at intake isn't comparable across individuals. We instead looked at percentage of the species adult weight. Avonet is an open access database of morphological traits for the majority of living bird species. We used the masses from this database to get the adult masses for all the bird species in our data. I did further cleaning of the weight variable to filter out implausible weights. We filtered out implausible weights that were more than 125% of adult weight and less than 2% of adult weight at intake. There are likely more errors in the weights that look normal but going through all of them would be time consuming. Errors are random so they are unlikely to systematically bias our results but they do decrease the precision of our results. Checking the weights against the second weight taken could help identify more errors but this would make weights for birds that survived more reliable than those that didn't survive.
+
+```{r}
+# Load adult body masses (in grams) from the AVONET1_BirdLife tab
+avonet_data <- read_excel(
+  "AVONET Supplementary dataset 1.xlsx",
+  sheet = "AVONET1_BirdLife"
+) |>
+  transmute(
+    Species1 = str_replace_all(Species1, " ", "_"),
+    adult_mass_g = Mass
+  )
+
+# merge the mass data to Weight_DF and calculate proportion of adult weight
+Weight_DF <- Weight_DF |>
+  mutate(full_species = str_squish(full_species)) |>
+  left_join(avonet_data, by = c("full_species" = "Species1")) |>
+  mutate(
+    decimal_adult_weight = Weight.Record...Weight / adult_mass_g,
+    pct_adult_100     = decimal_adult_weight * 100
+  )
+
+# check for species that didn't match the avonet database
+Weight_DF |>
+  filter(is.na(adult_mass_g)) |>
+  count(full_species, sort = TRUE)
+#only 9 species didn't match going to manually look them up to see the problem. 
+#Turned out they had taxonomy changes and now have more recent taxonomic names
+#changing the Weight_DF to match the new taxonomy (will do this with the other dataframes too)
+Weight_DF <- Weight_DF |>
+  mutate(
+    full_species = case_match(
+      full_species,
+      "Carpodacus_mexicanus"   ~ "Haemorhous_mexicanus",
+      "Carduelis_tristis"      ~ "Spinus_tristis",
+      "Picoides_pubescens"     ~ "Dryobates_pubescens",
+      "Picoides_villosus"      ~ "Leuconotopicus_villosus",
+      "Dryocopus_pileatus"     ~ "Hylatomus_pileatus",
+      "Vermivora_peregrina"    ~ "Leiothlypis_peregrina",
+      "Carpodacus_purpureus"   ~ "Haemorhous_purpureus",
+      "Oporornis_philadelphia" ~ "Geothlypis_philadelphia",
+      "Phalacrocorax_auritus"  ~ "Nannopterum_auritus",
+      .default = full_species
+    )
+  )
+#run the code with avonet again for these missing species
+Weight_DF <- Weight_DF |>
+  select(-any_of(c("adult_mass_g", "adult_mass_g.x", "adult_mass_g.y"))) |>
+  mutate(
+    full_species = str_squish(full_species),
+    full_species = case_match(
+      full_species,
+      "Carpodacus_mexicanus"   ~ "Haemorhous_mexicanus",
+      "Carduelis_tristis"      ~ "Spinus_tristis",
+      "Picoides_pubescens"     ~ "Dryobates_pubescens",
+      "Picoides_villosus"      ~ "Leuconotopicus_villosus",
+      "Dryocopus_pileatus"     ~ "Hylatomus_pileatus",
+      "Vermivora_peregrina"    ~ "Leiothlypis_peregrina",
+      "Carpodacus_purpureus"   ~ "Haemorhous_purpureus",
+      "Oporornis_philadelphia" ~ "Geothlypis_philadelphia",
+      "Phalacrocorax_auritus"  ~ "Nannopterum_auritus",
+      .default = full_species
+    )
+  ) |>
+  left_join(avonet_data, by = c("full_species" = "Species1")) |>
+  mutate(
+    decimal_adult_weight = Weight.Record...Weight / adult_mass_g,
+    pct_adult_100        = decimal_adult_weight * 100
+  )
+#checked again if there are any NAs, all looks good
+Weight_DF |>
+  filter(is.na(adult_mass_g)) |>
+  count(full_species, sort = TRUE)
+
+#double check no weights that are 0
+Weight_DF |> filter(Weight.Record...Weight == 0)
+#there are 13 weights that were entered as 0 g, just taking these out
+Weight_DF <- Weight_DF |> filter(!Weight.Record...Weight == 0)
+#double check for typos/implausible weights, 
+Weight_DF |> filter(pct_adult_100 > 150)
+#four cases, 18-0135756 is one of the weird cases where the online database has a different weight listed but no weight taken on intake, must filter out. 20-0052771 is correct based on other weights taken, 21-0049014 online database doesn't have an intake weight listed and other weights are way different so must have been an error in the database that was deleted later, must filter out. 22-0044719 has a misplaced decimal - should be 2.6
+#checked weights between 125 - 150 % of adult weights and Only 2 had issues: 21-0056794 has a more realistic weight on the same day but should take out because no way of knowing which is right. 22-0038539 seems implausible based on the next weight taken. 
+Weight_DF |> filter(pct_adult_100 > 125 & pct_adult_100 < 150)
+bad_weight_cases <- c(
+    "18-0135756", # No intake weight recorded in online database
+    "21-0049014", # No intake weight in online database; mistake on entry
+    "21-0056794", # 125–150% check: implausible intake weight
+    "22-0038539"  # 125–150% check: implausible relative to next recorded weight
+  )
+Weight_DF <- Weight_DF |>
+  filter(!Case.Number %in% bad_weight_cases) |>
+  mutate(
+    # Fixed the decimal typo for 22-0044719 and recalculate adult weight percentages
+    Weight.Record...Weight = if_else(
+      Case.Number == "22-0044719",
+      2.6,
+      Weight.Record...Weight
+    ),
+    decimal_adult_weight = Weight.Record...Weight / adult_mass_g,
+    pct_adult_100        = decimal_adult_weight * 100
+  )
+
+#now check weights that seem implausibly low
+Weight_DF |> filter(pct_adult_100 < 2)
+#all those weights are impossible and must be taken out. There are likely more errors in the weights that look normal but we can't go through all of them. Checking the weights against the second weight taken could help identify more errors but this would make weights for birds that survived more reliable. For now filtering out at 2% adult weight
+Weight_DF <- Weight_DF |> filter(pct_adult_100 > 2)
+
+#updating species for everything downstream as well (the other dataframes):
+bird_cleaned <- bird_cleaned |>
+  mutate(
+    full_species = case_match(
+      full_species,
+      "Carpodacus_mexicanus"   ~ "Haemorhous_mexicanus",
+      "Carduelis_tristis"      ~ "Spinus_tristis",
+      "Picoides_pubescens"     ~ "Dryobates_pubescens",
+      "Picoides_villosus"      ~ "Leuconotopicus_villosus",
+      "Dryocopus_pileatus"     ~ "Hylatomus_pileatus",
+      "Vermivora_peregrina"    ~ "Leiothlypis_peregrina",
+      "Carpodacus_purpureus"   ~ "Haemorhous_purpureus",
+      "Oporornis_philadelphia" ~ "Geothlypis_philadelphia",
+      "Phalacrocorax_auritus"  ~ "Nannopterum_auritus",
+      .default = full_species
+    )
+  )
+```
+
+#### Creating data frames on cases with missing weights - to judge missingness
+
+In creating the weight dataframe we introduced selection for cases that were weighed at intake. To help determine whether the information was missing completely at random, at random, or not at random we want to look at the outcome in the birds that were missing weights and see how that compares to those that had intake weights.
+
+```{r}
+missing_admit_weight <- bird_cleaned |> 
+  mutate(
+    admit_date  = mdy(Date.Admitted),
+    weight_date = mdy(Weight.Record...Date),
+    weight_time = parse_time(na_if(str_trim(Weight.Record...Time), ""), "%I:%M %p")
+  ) |> 
+  filter(!is.na(weight_date)) |> 
+  slice_min(order_by = weight_date, by = Case.Number, with_ties = TRUE) |> 
+  filter(
+    if (all(is.na(weight_time))) TRUE else weight_time == min(weight_time, na.rm = TRUE),
+    .by = Case.Number
+  ) |> 
+  filter(as.numeric(weight_date - admit_date) > 1)
+
+#Like I did above I need to look into the duplicates:
+#kept duplicates so I can check for errors. Seeing if any entries have different weights.
+duplicates3 <- missing_admit_weight |> 
+  filter(n_distinct(Weight.Record...Weight) > 1, .by = Case.Number)
+
+#Quite a few, want to see how many cases to see if I should manually check
+duplicates3 |> 
+  filter(n() > 1, .by = Case.Number) |> 
+  summarise(
+    n_rows = n(),
+    unique_weights = n_distinct(Weight.Record...Weight),
+    weights_differ = unique_weights > 1,
+    .by = Case.Number
+  ) |> 
+  count(weights_differ)
+
+#Check what the duplicates are, and what the right weight is
+distinct(duplicates3, Case.Number)
+#for both of them, the lower number seems correct
+missing_admit_weight <- missing_admit_weight |> 
+  slice_min(
+    order_by = Weight.Record...Weight, 
+    by = Case.Number, 
+    with_ties = FALSE
+  )
+
+#now data frame for the cases where there is no weight at all 
+missing_all_weight <- bird_cleaned |> 
+  filter(
+    all(is.na(Weight.Record...Weight) | str_trim(as.character(Weight.Record...Weight)) == ""),
+    .by = Case.Number
+  ) |> 
+  distinct(Case.Number, .keep_all = TRUE)
+```
+
+#### Creating the data frame for species analysis
+
+```{r}
+Species_DF <- bird_cleaned |> distinct(Case.Number, .keep_all = TRUE)
+```
+
+### Preparing the data frames
+
+Here, I deal with the variables of interest to make them usable and interpretable for future logistic regression. I defined survival as birds that were released, adopted, self-released (escaped), placed (in a zoo), or became an educational animal. Birds that were classified as not surviving were those that died or were euthanized. I also made an admission year column.
+
+```{r}
+#Converted the disposition column to a binary survival column and added an admit year column for all the dataframes. 
+Weight_DF |> distinct(Disposition)
+Weight_DF <- Weight_DF |> mutate(Survival = case_when(
+  Disposition %in% c("Released", "Adoption", "Self-Release", "Placed", "Education Animal") ~ 1,
+  Disposition %in% c("Died", "Euthanized")  ~ 0,))
+Weight_DF |> distinct(Life.Stage)
+Weight_DF <- Weight_DF |> mutate(admit_year = factor(year(mdy(Date.Admitted))))
+
+missing_admit_weight <- missing_admit_weight |> mutate(Survival = case_when(
+  Disposition %in% c("Released", "Adoption", "Self-Release", "Placed", "Education Animal") ~ 1,
+  Disposition %in% c("Died", "Euthanized")  ~ 0,))
+missing_admit_weight <- missing_admit_weight |> mutate(admit_year = factor(year(mdy(Date.Admitted))))
+
+missing_all_weight <- missing_all_weight |> mutate(Survival = case_when(
+  Disposition %in% c("Released", "Adoption", "Self-Release", "Placed", "Education Animal") ~ 1,
+  Disposition %in% c("Died", "Euthanized")  ~ 0,))
+missing_all_weight <- missing_all_weight |> 
+  mutate(admit_year = factor(year(mdy(Date.Admitted))))
+
+Species_DF <- Species_DF |> mutate(Survival = case_when(
+  Disposition %in% c("Released", "Adoption", "Self-Release", "Placed", "Education Animal") ~ 1,
+  Disposition %in% c("Died", "Euthanized")  ~ 0,))
+Species_DF <- Species_DF |> mutate(admit_year = factor(year(mdy(Date.Admitted))))
+
+```
+
+### Overview of the data
+
+Here is a preliminary overview of the data to help in understanding the dataframes and how to construct the logistic regression models.
+
+```{r}
+#species counts
+weight_df_species_counts <- Weight_DF |> group_by(full_species) |> summarise(unique_cases = n_distinct(Case.Number)) |> arrange(desc(unique_cases))
+weight_df_species_counts
+
+species_df_species_counts <- Species_DF |> group_by(full_species) |> summarise(unique_cases = n_distinct(Case.Number)) |> arrange(desc(unique_cases))
+species_df_species_counts
+
+#"table 1" style table for weight df
+Weight_DF |> 
+  select(full_species, Life.Stage, admit_year, Survival) |> 
+  tbl_summary(
+    by = Survival,
+    label = list(
+      full_species ~ "Species",
+      Life.Stage   ~ "Life Stage",
+      admit_year   ~ "Admission Year"
+    )
+  ) |> 
+  modify_header(
+    stat_1 ~ "**Did Not Survive**\nN = {n}",
+    stat_2 ~ "**Survived**\nN = {n}"
+  )
+
+#"table 1" style table for species df, already stands out that mallard ducks survive way more than any other species. 
+Species_DF |>  
+  select(full_species, Life.Stage, admit_year, Survival) |> 
+  tbl_summary(
+    by = Survival,
+    label = list(
+      full_species ~ "Species",
+      Life.Stage   ~ "Life Stage",
+      admit_year   ~ "Admission Year"
+    )
+  ) |> 
+  modify_header(
+    stat_1 ~ "**Did Not Survive**\nN = {n}",
+    stat_2 ~ "**Survived**\nN = {n}"
+  )
+
+#"table 1" style table summary of the dataframes with missing weights:
+missing_admit_weight |> 
+  select(full_species, Life.Stage, admit_year, Survival) |> 
+  tbl_summary(
+    by = Survival,
+    label = list(
+      full_species ~ "Species",
+      Life.Stage   ~ "Life Stage",
+      admit_year   ~ "Admission Year"
+    )
+  ) |> 
+  modify_header(
+    stat_1 ~ "**Did Not Survive**\nN = {n}",
+    stat_2 ~ "**Survived**\nN = {n}"
+  )
+
+missing_all_weight |> 
+  select(full_species, Life.Stage, admit_year, Survival) |> 
+  tbl_summary(
+    by = Survival,
+    label = list(
+      full_species ~ "Species",
+      Life.Stage   ~ "Life Stage",
+      admit_year   ~ "Admission Year"
+    )
+  ) |> 
+  modify_header(
+    stat_1 ~ "**Did Not Survive**\nN = {n}",
+    stat_2 ~ "**Survived**\nN = {n}"
+  )
+
+#somehow must handle the species with low numbers (see next section) 
+
+
+#Because weight and life stage are likely related, I wanted to visualize intake weight percentage by life stage and survival outcome to help determine potential models. Based on this violin plot, it does seem that including an interaction term between life stage and weight may be beneficial.  
+weight_plot_df <- Weight_DF |>
+  mutate(Survival_f = factor(Survival, levels = c(0, 1), labels = c("Did Not Survive", "Survived")))
+
+ggplot(weight_plot_df, aes(x = Life.Stage, y = pct_adult_100, fill = Survival_f)) +
+  geom_violin(draw_quantiles = c(0.25, 0.5, 0.75)) +
+  labs(
+    title = "Intake Weight by Life Stage and Survival Outcome",
+    x    = "Life Stage at Admission",
+    y    = "Intake Weight (% of Adult Mass)",
+    fill = "Outcome"
+  )
+
+```
+
+### Grouping species
+
+Looking at the tables we created above, we can see that there are a lot of species with very low sample sizes. This will be a problem when using logistic regression. Using the rule of thumb of 10 events per category for logistic regression we need to create an "other" species category to lump all species that don't reach the event threshold for logistic regression.
+
+```{r}
+#weight df filtering the species that don't make the threshold 
+species_check_weight_df <- Weight_DF |>
+  count(full_species, Survival) |>
+  tidyr::pivot_wider(names_from = Survival, values_from = n, values_fill = 0) |>
+  mutate(total = `0` + `1`) |>
+  arrange(total)
+fail_count_weightdf <- species_check_weight_df |> filter(`0` < 10 | `1` < 10)
+
+Weight_DF <- Weight_DF |> mutate(species_log = if_else(full_species %in% fail_count_weightdf$full_species, "Other_species", full_species))
+
+
+#species df filtering species that don't make the threshold
+species_check_species_df <- Species_DF |> count(full_species, Survival) |>
+  tidyr::pivot_wider(names_from = Survival, values_from = n, values_fill = 0) |>
+  mutate(total = `0` + `1`) |>
+  arrange(total)
+fail_count_speciesdf <- species_check_species_df |> filter(`0` < 10 | `1` < 10)
+
+Species_DF <- Species_DF |> mutate(species_log = if_else(full_species %in% fail_count_speciesdf$full_species, "Other_species", full_species))
+
+```
+
+### Selection bias between weights vs no weights
+
+Here, we compared the cohorts that had intake weights taken vs the ones that did not.
+
+```{r}
+selection_bias_DF <- Species_DF |>
+  mutate(
+    in_weight_df = if_else(
+      Case.Number %in% Weight_DF$Case.Number,
+      "Included in Weight_DF",
+      "Excluded from Weight_DF"
+    ) |>
+      factor(levels = c("Included in Weight_DF", "Excluded from Weight_DF")),
+    Survival_asfactor = factor(
+      Survival,
+      levels = c(0, 1),
+      labels = c("Did Not Survive", "Survived")
+    )) |>
+  select(in_weight_df, Survival_asfactor, Life.Stage, admit_year, species_log) |>
+  tbl_summary(
+    by = in_weight_df,
+    label = list(
+      Survival_asfactor   ~ "Outcome",
+      Life.Stage ~ "Life Stage at Admission",
+      admit_year   ~ "Admission Year",
+      species_log  ~ "Species"
+    )
+  ) |>
+  add_p() |>
+  add_overall()
+
+selection_bias_DF
+
+
+Species_DF |>
+  mutate(
+    weight_group = dplyr::case_when(
+      Case.Number %in% Weight_DF$Case.Number            ~ "1. In Weight_DF (≤1 day, valid)",
+      Case.Number %in% missing_admit_weight$Case.Number ~ "2. Delayed first weight (>1 day)",
+      Case.Number %in% missing_all_weight$Case.Number   ~ "3. Never weighed",
+      TRUE                                              ~ "4. Dropped in weight outlier/0g filter"
+    ),
+    Survival_f = factor(Survival, levels = c(0, 1), labels = c("Did Not Survive", "Survived"))) |> select(weight_group, Survival_f, Life.Stage, admit_year, species_log) |>
+  tbl_summary(by = weight_group)
+
+
+```
+
+There is a clear bias in that the birds that did not get weighed were much more likely to survive to release. The bias seems to be driven by mallard ducks (*Anas platyrhynchos*). Waterfowl at the bird center were often taken care of outside the center and the protocols for them are different than other birds at the center. Additionally, waterfowl are precocial birds that don't have clear hatchling, fledgling, and juvenile stages. Including waterfowl in the study is likely to bias the results and hide the effects of life stage and weight at intake. So I have decided to remove the waterfowl species (*Anas platyrhynchos, Aix sponsa,* and *Branta canadensis*) from the study and review the bias.
+
+```{r}
+waterfowl_to_drop <- c(
+  "Anas_platyrhynchos",
+  "Aix_sponsa",
+  "Branta_canadensis"
+)
+Species_DF_final <- Species_DF |>
+  filter(!full_species %in% waterfowl_to_drop)
+
+Weight_DF_final <- Weight_DF |>
+  filter(!full_species %in% waterfowl_to_drop)
+
+Species_DF_final |>
+  mutate(
+    weight_group = dplyr::case_when(
+      Case.Number %in% Weight_DF$Case.Number            ~ "1. In Weight_DF (≤1 day, valid)",
+      Case.Number %in% missing_admit_weight$Case.Number ~ "2. Delayed first weight (>1 day)",
+      Case.Number %in% missing_all_weight$Case.Number   ~ "3. Never weighed",
+      TRUE                                              ~ "4. Dropped in weight outlier/0g filter"
+    ),
+    Survival_f = factor(Survival, levels = c(0, 1), labels = c("Did Not Survive", "Survived"))) |> select(weight_group, Survival_f, Life.Stage, admit_year, species_log) |>
+  tbl_summary(by = weight_group)
+```
+
+Now, we can see there is the expected bias that animals that didn't get weighed were more likely to die. This means our data frames are not comparable to each other, but actually answer slightly different questions. The analysis on the Weight_DF_final, will show us risk factors for survival in birds that had a weight taken on intake (which were already more likely to survive than those that didn't have weights), excluding waterfowl, while the analysis on Species_DF_final will show us risk factors for survival in all birds that entered the center from species that were cared for by the center regardless of whether a weight was taken. A more robust analysis would look further into whether the birds that didn't get weight actually died shortly after intake or if there is an additional issue occurring.
+
+### Logistic Regression Analysis
+
+#### Set Reference levels
+
+Set biologically meaningful reference values for the logistic regression models. Used the earliest year, youngest life stage, and the American robin has the reference levels. I chose the American robin because it was the most common species that came into the Bird Center and it's survival rate was close to the mean survival rate among all birds (seen below in the results section).
+
+```{r}
+#Setting the reference values to meaningful categories
+#Life.Stage: "Hatchling", youngest biological stage
+#Species_log: Turdus_migratorius, most common bird entering the center, also reordering
+#admit.year: 2018, earliest admission year in dataset
+Weight_DF_final <- Weight_DF_final |>
+  mutate(
+    admit_year = fct_relevel(factor(admit_year), "2018"),
+    Life.Stage = fct_relevel(Life.Stage, "Hatchling"),
+    species_log = factor(species_log) |> fct_infreq() |> fct_relevel("Turdus_migratorius") |> fct_relevel("Other_species", after = Inf))
+
+Species_DF_final <- Species_DF_final |>
+  mutate(
+    admit_year = fct_relevel(factor(admit_year), "2018"),
+    Life.Stage = fct_relevel(Life.Stage, "Hatchling"),
+    species_log = factor(species_log) |> fct_infreq() |> fct_relevel("Turdus_migratorius") |> fct_relevel("Other_species", after = Inf))
+```
+
+#### Logistic regression models
+
+##### Primary Species Analysis - Logistic Regression Models
+
+```{r}
+#logistic regression with the bigger species dataset
+species_model <- glm(Survival ~ species_log + Life.Stage + admit_year, data = Species_DF_final, family = binomial)
+species_model_interaction_speciesXyear <- glm(Survival ~ species_log * admit_year + Life.Stage, data = Species_DF_final, family = binomial)
+species_model_interaction_speciesXstage <- glm(Survival ~ species_log * Life.Stage + admit_year, data = Species_DF_final, family = binomial)
+#logistic regression with the subset of the species dataset that had admission weights recorded
+species_model_weights_taken <- glm(Survival ~ species_log + Life.Stage + admit_year, data = Weight_DF_final, family = binomial)
+#logistic regression with the subset of the species dataset that did NOT have admission weights recorded
+No_admit_weight_DF_subset <- Species_DF_final |> filter(!Case.Number %in% Weight_DF_final$Case.Number)
+    #now that this is a subset, more species will not pass the 10 per event threshold so I had to reapply the selection.  
+species_check_no_admit_weight_df <- No_admit_weight_DF_subset |>
+  count(full_species, Survival) |>
+  tidyr::pivot_wider(names_from = Survival, values_from = n, values_fill = 0) |>
+  mutate(total = `0` + `1`) |>
+  arrange(total)
+fail_count_no_admit_weight <- species_check_no_admit_weight_df |> filter(`0` < 10 | `1` < 10)
+No_admit_weight_DF_subset <- No_admit_weight_DF_subset |> mutate(species_log = if_else(full_species %in% fail_count_no_admit_weight$full_species, "Other_species", full_species))
+    #now need to re-apply the desired factoring / reference level in the species category
+No_admit_weight_DF_subset <- No_admit_weight_DF_subset |> mutate(species_log = factor(species_log) |> fct_infreq() |> fct_relevel("Turdus_migratorius") |> fct_relevel("Other_species", after = Inf))
+    #Now the actual logistic regression model
+species_model_no_admit_weight <- glm(Survival ~ species_log + Life.Stage + admit_year, data = No_admit_weight_DF_subset, family = binomial)
+```
+
+The code above creates 5 logistic regression models to understand the association between survival and species. The first three models use the same dataset with a different formula for the relationship between species and the admit year and life stage variables. The last two models use the simple additive model with different subsets of the data. This will add to our understanding of how selecting for birds with an admission weight impacts our results. The five models are listed below.
+
++---------------------------------------------+---------------------------------------------------------------------------------------+----------------------------------------------------+
+| Model Name                                  | Dataset                                                                               | Formula                                            |
++=============================================+=======================================================================================+====================================================+
+| 1.  species_model                           | full Species_DF_final dataset                                                         | Survival \~ species_log + Life.Stage + admit_year  |
++---------------------------------------------+---------------------------------------------------------------------------------------+----------------------------------------------------+
+| 2.  species_model_interaction_speciesXyear  | full Species_DF_final dataset                                                         | Survival \~ species_log \* admit_year + Life.Stage |
++---------------------------------------------+---------------------------------------------------------------------------------------+----------------------------------------------------+
+| 3.  species_model_interaction_speciesXstage | full Species_DF_final dataset                                                         | Survival \~ species_log \* Life.Stage + admit_year |
++---------------------------------------------+---------------------------------------------------------------------------------------+----------------------------------------------------+
+| 4.  species_model_weights_taken             | Weight_DF_final (a subset of Species_DF_final that had admit weight)                  | Survival \~ species_log + Life.Stage + admit_year  |
++---------------------------------------------+---------------------------------------------------------------------------------------+----------------------------------------------------+
+| 5.  species_model_no_admit_weight           | No_admit_weight_DF_subset A subset of Species_DF_final that didn't have admit weights | Survival \~ species_log + Life.Stage + admit_year  |
++---------------------------------------------+---------------------------------------------------------------------------------------+----------------------------------------------------+
+
+##### Weight Logistic Regression Models
+
+```{r}
+#additive terms only
+weight_model <- glm(Survival ~ pct_adult_100 + species_log + Life.Stage + admit_year, data = Weight_DF_final, family = binomial)
+#weight and life.stage interaction
+weight_model_wgtXstage <- glm(Survival ~ pct_adult_100 * Life.Stage + species_log + admit_year, data = Weight_DF_final, family = binomial)
+#weight and species interaction
+weight_model_wgtXspecies <- glm(Survival ~ pct_adult_100 * species_log + Life.Stage + admit_year, data = Weight_DF_final, family = binomial)
+```
+
+The code above creates 3 logistic regression models to understand the association between survival and percent of adult weight at intake. The first model uses a simple additive formula while the last two models use an interaction term between weight and either life stage or species, respectively.
 
 ## Results {#sec-results}
 
-Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
+### Descriptive Statistics
+
+Here, I have created some plots using the final datasets for some preliminary descriptive statistics before getting into the logistic regression model results.
+
+```{r}
+# overall raw species survival rate
+overall_surv <- mean(Species_DF_final$Survival == 1)
+
+# Survival by species summary table, used in plot below
+surv_summary <- Species_DF_final |>
+  group_by(species_log) |>
+  summarise(
+    n    = n(),
+    surv = mean(Survival == 1),
+    se   = sqrt(surv * (1 - surv) / n),
+    low  = pmax(0, surv - 1.96 * se),
+    high = pmin(1, surv + 1.96 * se)
+  )
+# Graph showing raw survival rates by species with 95% Wald confidence intervals. Added the overall average on the graph as well. 
+ggplot(surv_summary, aes(x = surv, y = reorder(species_log, surv))) +
+  geom_vline(xintercept = overall_surv, color = "gray") +
+  geom_pointrange(aes(xmin = low, xmax = high), color = "blue") +
+  geom_text(aes(x = high + 0.02, label = paste0("n=", n)), hjust = 0, size = 3) +
+  scale_x_continuous(
+    limits = c(0, 1.15),
+    breaks = c(0, 0.25, 0.5, 0.75, 1),
+    labels = c("0%", "25%", "50%", "75%", "100%")
+  ) +
+  labs(
+    title = "Raw Survival Rate by Species (Solid Gray Line = Overall Average)",
+    x = "Observed Survival (95% CI)",
+    y = NULL
+  ) +
+  theme_minimal()
+
+#Doing the same for the weight data frame
+overall_surv_weight <- mean(Weight_DF_final$Survival == 1)
+surv_summary_weight <- Weight_DF_final |>
+  group_by(species_log) |>
+  summarise(
+    n    = n(),
+    surv = mean(Survival == 1),
+    se   = sqrt(surv * (1 - surv) / n),
+    low  = pmax(0, surv - 1.96 * se),
+    high = pmin(1, surv + 1.96 * se)
+  )
+ggplot(surv_summary_weight, aes(x = surv, y = reorder(species_log, surv))) +
+  geom_vline(xintercept = overall_surv_weight, color = "gray") +
+  geom_pointrange(aes(xmin = low, xmax = high), color = "blue") +
+  geom_text(aes(x = high + 0.02, label = paste0("n=", n)), hjust = 0, size = 3) +
+  scale_x_continuous(
+    limits = c(0, 1.15),
+    breaks = c(0, 0.25, 0.5, 0.75, 1),
+    labels = c("0%", "25%", "50%", "75%", "100%")
+  ) +
+  labs(
+    title = "Raw Survival Rate by Species (Solid Gray Line = Overall Average)",
+    x = "Observed Survival (95% CI)",
+    y = NULL
+  ) +
+  theme_minimal()
+```
+
+### Regression Models
+
+#### Verifying Degrees of Freedom
+
+Given that there are many variables, we need to check that we have not exceeded the threshold degrees of freedoms we are able to use based on sample size for each model.
+
+```{r}
+#calculating the degrees of freedom we can fit using the Species_DF_final dataset. First, we must find the limiting sample size. This is the number of birds that survived or died in the dataset, whichever is smaller. 
+paste0(min(table(Species_DF_final$Survival)) / 10, " degrees of freedom available when using Species_DF_final")
+
+#now doing this for the data subsets
+paste0(min(table(Weight_DF_final$Survival)) / 10, " degrees of freedom available when using Weight_DF_final")
+paste0(min(table(No_admit_weight_DF_subset$Survival)) / 10, " degrees of freedom available when using No_admit_weight_DF_subset")
+
+#creating a function to compare my model degrees of freedom to their maximums
+Compare_DegFree <- function(model) {
+  name <- deparse(substitute(model))
+  used_degfree <- length(coef(model)) - 1
+  max_degfree <- min(table(model$y)) / 10
+  paste0(name, ":uses ", used_degfree, " of ", max_degfree, " available")}
+Compare_DegFree(species_model)
+Compare_DegFree(species_model_interaction_speciesXyear)
+Compare_DegFree(species_model_interaction_speciesXstage)
+Compare_DegFree(species_model_weights_taken)
+Compare_DegFree(species_model_no_admit_weight)
+
+#Doing the same but for the weight models
+Compare_DegFree(weight_model)
+Compare_DegFree(weight_model_wgtXstage)
+Compare_DegFree(weight_model_wgtXspecies)
+```
+
+There are not enough degrees of freedom for the model using an interaction term between species and year. This model should be dropped as the calculated odds ratios will be unreliable. Since interaction terms with weight (a continuous variable) don't use many more degrees of freedom, all these models can be used.
+
+#### Checking Collinearity, Convergence, and Discrimination 
+
+```{r}
+library(car)
+library(pROC)
+#creating a list of all the models I have so I can use for loops later on and have slightly cleaner code
+all_model_list <- list(
+  species_model           = species_model,
+  species_X_stage         = species_model_interaction_speciesXstage,
+  species_weights_taken   = species_model_weights_taken,
+  species_no_admit_weight = species_model_no_admit_weight,
+  weight_model            = weight_model,
+  weight_X_stage          = weight_model_wgtXstage,
+  weight_X_species        = weight_model_wgtXspecies
+)
+#This is to confirm that the models have converged
+species_model$converged
+species_model_interaction_speciesXstage$converged
+species_model_weights_taken$converged
+species_model_no_admit_weight$converged
+
+weight_model$converged
+weight_model_wgtXstage$converged
+weight_model_wgtXspecies$converged
+
+
+# Collinearity check using degrees of freedom adjusted GVIF, anything above 2 is a problem
+
+vif(species_model)
+vif(species_model_weights_taken)
+vif(species_model_no_admit_weight)
+vif(weight_model)
+
+# Discrimination according to BSTA6100: .90-1 = excellent; .80-.90 = good; .70-.80 = fair; .60-.70 = poor; .50-.60 = fail
+# Calculated the AUC value for each model saved in all_model_list
+model_auc_values <- sapply(all_model_list, function(current_model) {
+  observed_survival <- current_model$y
+  predicted_survival_prob <- fitted(current_model)
+  auc_result <- auc(observed_survival, predicted_survival_prob, quiet = TRUE)
+  as.numeric(auc_result)
+})
+# Combined the rounded AUC values into a table
+model_auc_summary <- data.frame(
+  AUC_score = round(model_auc_values, 3)
+)
+model_auc_summary
+```
+
+There was no collinearity detected between the variables in the models via the generalized variance inflation factor (GVIF) adjusted for the degrees of freedom in the model. We only ran the collinearity check on the additive models because models with interaction terms will have inflated GVIF values since the interaction term is correlated with the two variables. We also looked at AUC to get a sense of how well our model distributes survivors vs non-survivors within our sample. These results should not be interpreted as how well our models could predict survival because there was no data held out to test prediction. Instead, they are just meant to give a general sense of how well our model fits the data. AUC ranged from 0.65 to 0.72, suggesting poor discrimination. When comparing the models that only had data on birds where intake weight was recorded, adding weight made the model better at discriminating between surviving and non-surviving birds.
+
+#### Likelihood Ratio Test For Model Selection
+
+```{r}
+#Ran on omnibus likelihood ratio test to see whether each variable in the model improved the model, this is for the significance of each variable in the larger species cohort
+drop1(species_model, test = "Chisq")
+#Then I tested whether adding interaction terms improved model fit
+anova(species_model, species_model_interaction_speciesXstage, test = "LRT")
+
+##Ran on omnibus likelihood ratio test to see whether each variable in the model improved the model, this is for the significance of each variable for the sub-cohort of individuals that had intake weights. 
+drop1(weight_model, test = "Chisq")
+#same test as above but for the weight models with interaction terms 
+anova(weight_model, weight_model_wgtXstage, test = "LRT")
+anova(weight_model, weight_model_wgtXspecies, test = "LRT")
+```
+
+In both additive models, every included predictor (species, life stage, and admission year in both models, plus intake weight in the weight model) was significantly associated with survival after adjusting for the other predictors. P-values were all below 0.01.
+
+In the models using the larger species cohort, the species x life stage interaction significantly improved fit with an LRT of 100.19 and a p-value of 0.00001. In the models that looked at weight at intake, the interaction term between weight and life stage significantly improved fit (LRT = 17 and p-value = 0.0002), however the interaction term between weight and species did not.
+
+#### Odds ratios from the regression models
+
+In reporting the odds ratio for the association between species and survival, we are focusing on the additive species model. While the model with a species x life stage interaction term did fit the data significantly better, there are too many species variables to easily understand the association between species and survival. Additionally, the odds ratios for species in that model would only apply to hatchlings of the species while in the additive model the odds ratio applies to all age groups combined. To avoid making this document even longer (sorry), I'm going to restrict the table outputs to only show the top 5 species by sample size.
+
+```{r}
+#Adjusted odds ratio table for the species_model setup
+species_model_coefficients <- coef(species_model)
+species_model_conf_intervals <- confint.default(species_model)
+species_model_p_values <- summary(species_model)$coefficients[, "Pr(>|z|)"]
+
+species_model_or_table <- data.frame(
+  term = str_remove(names(species_model_coefficients), "^species_log"),
+  odds_ratio = exp(species_model_coefficients),
+  ci_lower_95 = exp(species_model_conf_intervals[, 1]),
+  ci_upper_95 = exp(species_model_conf_intervals[, 2]),
+  p_value = signif(species_model_p_values, 3),
+  row.names = NULL
+)
+
+#Identifying the top 5 most common species not including the reference species or the Other_species group
+top_5_species_names <- Species_DF_final |>
+  filter(species_log != "Other_species", species_log != "Turdus_migratorius") |>
+  count(species_log, sort = TRUE) |>
+  slice_head(n = 5) |>
+  pull(species_log)
+
+# Table with odds ratio for species, life stage, and admit year along with p-values and CI
+species_model_top5_or_table <- species_model_or_table |>
+  filter(
+    term %in% top_5_species_names |
+      str_starts(term, "Life.Stage") |
+      str_starts(term, "admit_year")
+  )
+
+species_model_top5_or_table
+```
+
+Additionally, I wanted to look at how species odds ratios varied in the different models.
+
+```{r}
+# Create a table of odds ratios and 95% CIs from weight_model and weight_model_wgtXstage for plotting, same code used for species_model (previous chunk) just with different models. 
+weight_model_coefficients <- coef(weight_model)
+weight_model_conf_intervals <- confint.default(weight_model)
+
+weight_model_or_table <- data.frame(
+  term = str_remove(names(weight_model_coefficients), "^species_log"),
+  odds_ratio = exp(weight_model_coefficients),
+  ci_lower_95 = exp(weight_model_conf_intervals[, 1]),
+  ci_upper_95 = exp(weight_model_conf_intervals[, 2]),
+  row.names = NULL
+)
+
+weight_stage_coefficients <- coef(weight_model_wgtXstage)
+weight_stage_conf_intervals <- confint.default(weight_model_wgtXstage)
+
+weight_stage_or_table <- data.frame(
+  term = str_remove(names(weight_stage_coefficients), "^species_log"),
+  odds_ratio = exp(weight_stage_coefficients),
+  ci_lower_95 = exp(weight_stage_conf_intervals[, 1]),
+  ci_upper_95 = exp(weight_stage_conf_intervals[, 2]),
+  row.names = NULL
+)
+
+
+#Looking at odds ratios for all species comparing the species model and weight model odds ratios, had to ignore the reference value (robin) and only wanted to look at the species odds ratios at this time. 
+species_model_species_only <- species_model_or_table |>
+  select(term, odds_ratio, ci_lower_95, ci_upper_95) |>
+  filter(
+    term != "(Intercept)",
+    term != "Other_species",
+    !str_starts(term, "Life.Stage"),
+    !str_starts(term, "admit_year")
+  ) |>
+  mutate(
+    species_clean = str_replace_all(term, "_", " "),
+    model = "species_model"
+  )
+#creating the relevant table for the plot
+weight_model_species_only <- weight_model_or_table |>
+  filter(
+    term != "(Intercept)",
+    term != "Other_species",
+    term != "pct_adult_100",
+    !str_starts(term, "Life.Stage"),
+    !str_starts(term, "admit_year")
+  ) |>
+  mutate(
+    species_clean = str_replace_all(term, "_", " "),
+    model = "weight_model"
+  )
+
+#Ordered species from lowest to highest odds ratio in species_model for the plot to be easier to interpret
+species_plotting_order <- species_model_species_only |>
+  arrange(odds_ratio) |>
+  pull(species_clean)
+
+all_species_OR_plotting_data <- bind_rows(
+  species_model_species_only,
+  weight_model_species_only
+) |>
+  filter(species_clean %in% species_plotting_order) |>
+  mutate(
+    species_clean = factor(species_clean, levels = species_plotting_order),
+    model = factor(model, levels = c("weight_model", "species_model"))
+  )
+
+ggplot(all_species_OR_plotting_data, aes(x = odds_ratio, y = species_clean, color = model)) +
+  geom_vline(xintercept = 1, color = "gray") +
+  geom_pointrange(
+    aes(xmin = ci_lower_95, xmax = ci_upper_95),
+    position = position_dodge(width = 0.55),
+    size = 0.45
+  ) +
+  scale_x_log10(
+    breaks = c(0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8, 16),
+    labels = c("0.05", "0.1", "0.25", "0.5", "1", "2", "4", "8", "16")
+  ) +
+  scale_color_manual(
+    values = c(
+      "species_model" = "blue",
+      "weight_model" = "orange"
+    ),
+    name = NULL
+  ) +
+  labs(
+    title = "Species Odds Ratios from larger cohort and subcohort (adjusted for weight, selected for birds that had a weight at intake)",
+    x = "Adjusted Odds Ratio vs. Turdus migratorius (log scale, 95% CI)",
+    y = NULL
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "top"
+  )
+
+
+#Creating a less busy plot that includes the weight interaction model as well but only for the top 5 most common (otherwise would be too busy)
+#selecting the data to use (from the three models), had to designate which cohort they come from, then filtered ot only include the top 5 species already determined. 
+top_species_plot_data <- bind_rows(
+  species_model_or_table |>
+    select(term, odds_ratio, ci_lower_95, ci_upper_95) |>
+    mutate(model = "species_model", cohort = "Full"),
+  weight_model_or_table |>
+    mutate(model = "weight_model", cohort = "sub-cohort: Weighed"),
+  weight_stage_or_table |>
+    mutate(model = "weight_model_wgtXstage", cohort = "sub-cohort: Weighed")
+) |>
+  filter(term %in% top_5_species_names) |>
+  mutate(
+    species_clean = str_replace_all(term, "_", " "),
+    model = factor(model, levels = c("weight_model_wgtXstage", "weight_model", "species_model"))
+  )
+
+ggplot(top_species_plot_data, aes(x = odds_ratio, y = model, color = cohort)) +
+  geom_vline(xintercept = 1, color = "gray") +
+  geom_pointrange(aes(xmin = ci_lower_95, xmax = ci_upper_95)) +
+  facet_wrap(~ species_clean, ncol = 3) +
+  scale_x_log10() +
+  labs(
+    title = "Odds Ratios for the 5 Most Common Species Across Models",
+    x = "Adjusted Odds Ratio vs. Turdus migratorius (95% CI)",
+    y = NULL,
+    color = "Cohort"
+  ) +
+  theme_minimal()
+```
+
+For easier interpretation of the odds ratio for weight, we scaled the odds ratios to be representative of a 10 percentage point increase of adult mass. For understanding the association between weight and survival we used both the additive model and the model with an interaction between weight and life stage.
+
+```{r}
+# Overall weight effect from the additive weight_model
+overall_weight_log_odds <- coef(weight_model)["pct_adult_100"]
+overall_weight_se <- sqrt(vcov(weight_model)["pct_adult_100", "pct_adult_100"])
+
+# Stage-specific weight effects from the interaction model (weight_model_wgtXstage)
+weight_stage_coefficients <- coef(weight_model_wgtXstage)
+weight_stage_vcov <- vcov(weight_model_wgtXstage)
+
+# Hatchling is the reference level for Life.Stage, so its weight effect is the main weight term
+hatchling_weight_log_odds <- weight_stage_coefficients["pct_adult_100"]
+hatchling_weight_se <- sqrt(weight_stage_vcov["pct_adult_100", "pct_adult_100"])
+
+# Fledgling weifht effect = main weight term + Fledgling interaction term
+fledgling_interaction_term <- "pct_adult_100:Life.StageFledgling"
+fledgling_weight_log_odds <- weight_stage_coefficients["pct_adult_100"] + weight_stage_coefficients[fledgling_interaction_term]
+fledgling_weight_se <- sqrt(
+  weight_stage_vcov["pct_adult_100", "pct_adult_100"] +
+    weight_stage_vcov[fledgling_interaction_term, fledgling_interaction_term] +
+    2 * weight_stage_vcov["pct_adult_100", fledgling_interaction_term]
+)
+
+# Juvenile weight effect = main weight term + Juvenile interaction term
+juvenile_interaction_term <- "pct_adult_100:Life.StageJuvenile"
+juvenile_weight_log_odds <- weight_stage_coefficients["pct_adult_100"] + weight_stage_coefficients[juvenile_interaction_term]
+juvenile_weight_se <- sqrt(
+  weight_stage_vcov["pct_adult_100", "pct_adult_100"] +
+    weight_stage_vcov[juvenile_interaction_term, juvenile_interaction_term] +
+    2 * weight_stage_vcov["pct_adult_100", juvenile_interaction_term]
+)
+
+#Combined all four estimates into one table (multiplied log-odds and SE by 10 so it scales to +10% points of adult mass)
+weight_log_odds_values <- c(
+  overall_weight_log_odds,
+  hatchling_weight_log_odds,
+  fledgling_weight_log_odds,
+  juvenile_weight_log_odds
+)
+weight_se_values <- c(
+  overall_weight_se,
+  hatchling_weight_se,
+  fledgling_weight_se,
+  juvenile_weight_se
+)
+
+weight_or_summary_table <- data.frame(
+  model = c(
+    "weight_model",
+    "weight_model_wgtXstage",
+    "weight_model_wgtXstage",
+    "weight_model_wgtXstage"
+  ),
+  life_stage = c(
+    "Overall",
+    "Hatchling",
+    "Fledgling",
+    "Juvenile"
+  ),
+  odds_ratio_per_10pct = round(exp(10 * weight_log_odds_values), 2),
+  ci_lower_95 = round(exp(10 * (weight_log_odds_values - 1.96 * weight_se_values)), 2),
+  ci_upper_95 = round(exp(10 * (weight_log_odds_values + 1.96 * weight_se_values)), 2),
+  row.names = NULL
+)
+
+weight_or_summary_table
+```
+
+Creating graph to visualize the OR ratios for weight.
+
+```{r}
+#Using the weight summary table from the previous chunk, changed the order of life stage so it wouldn't plot alphabetically in the ggplot line later on. Joined the odds ratio and CIs into one column so that when I plot it, they can both come up and are easy to read. 
+weight_or_plot_data <- weight_or_summary_table |>
+  mutate(
+    life_stage = factor(life_stage, levels = rev(life_stage)),
+    or_text = paste0(odds_ratio_per_10pct, " (", ci_lower_95, "-", ci_upper_95, ")")
+  )
+
+#constructed plot with odds ratio on the X axis and the y axis having the different categories of lifestage that the OR is corresponding to, the first being the model without a life-stage x weight interaction so it is an overall weight OR. Y axis changed to null because the "overall" model isn't really a lifestage even though in our table we put overall for life stage. 
+ggplot(weight_or_plot_data, aes(x = odds_ratio_per_10pct, y = life_stage)) +
+  geom_vline(xintercept = 1) +
+  geom_pointrange(aes(xmin = ci_lower_95, xmax = ci_upper_95, color = model)) +
+  geom_text(aes(label = or_text), vjust = -1) +
+  scale_x_log10() +
+  labs(
+    title = "Association of Intake Weight With Survival",
+    x = "Adjusted odds ratio per +10% of adult weight at intake (95% CI)",
+    y = NULL,
+    color = "Model"
+  ) +
+  theme_minimal()
+```
 
 ## Conclusion
 
-This the conclusion. The @sec-results can be invoked here.
+Species and intake weight as a percent of adult mass were both significantly associated with survival after adjusting for life stage and admission year in orphaned birds admitted and cared for at the Bird Center of Michigan between 2018 and 2023. Compared to the American robin (*Turdus migratorius*), house finches (*Haemorhous mexicanus)* and common grackles (*Quiscalus quiscula*) had a statistically significant lower odds of survival while the mourning dove (*Zenaida macroura)* had a significantly higher odds of survival. This pattern was present in models that adjusted for weight at intake and in both the full cohort and subcohort (birds that had weights at intake). Higher intake weight as a percentage of adult mass was also strongly associated with survival with an odds ratio of 1.32 for every 10 percentage point increase. There was a significant interaction between intake weight and life stage, with intake weight having a statistically significant larger odds ratio in hatchlings when compared to fledgling birds. There was no statistically significant evidence that the relationship between intake weight and survival varied across species.
+
+It would be interesting to try to understand why some species are doing worse in wildlife rehabilitation and expand this study to include more centers. By conducting similar studies in more rehabilitation centers, we could potentially identify centers that have protocols better suited for certain species and thus improve protocols across different clinics. It would also be interesting to see whether species that did worse at the Bird Center were more closely related to each other or have shared nesting or feeding traits.
+
+Despite strong evidence for an association between species and weight with survival, our models ability to discriminate between birds that survived and those that didn't was poor. This suggests that there may be other variables we didn't capture that have very strong associations with survival. Additionally, there may be a better way to capture weight trends than doing weight as a percent of adult weight for the species. In hindsight, the relationship between weight and survival is likely to be non-linear. When weight at intake is already close to adult weight, further increases in weight are unlikely to be beneficial. Using non-linear models could help us better understand the relationship between weight and survival.
+
+## Works Cited
+
+Böhm, C., Wilberger, M., & Landmann, A. (2026). Survival Prospects of Wild Birds Depending on the Type of Injury and Other Stressors Leading to Hospitalisation: A Long-Term (1988–2020) Retrospective Study from an Urbanised Area of the Alps. *Animals*, *16*(2), 221. <https://doi.org/10.3390/ani16020221>
+
+Cope, H. R., McArthur, C., Dickman, C. R., Newsome, T. M., Gray, R., & Herbert, C. A. (2022). A systematic review of factors affecting wildlife survival during rehabilitation and release. *PLoS ONE*, *17*(3), e0265514. <https://doi.org/10.1371/journal.pone.0265514>
+
+Costa, M. M., Pinto da Cunha, N., Hagnauer, I., & Venegas, M. (2024). A Retrospective Analysis of Admission Trends and Outcomes in a Wildlife Rescue and Rehabilitation Center in Costa Rica. *Animals*, *14*(1), 51. <https://doi.org/10.3390/ani14010051>
+
+Duffy, M. M. (n.d.). *Wildlife Rehabilitation Datasets as an Underutilized Resource to Understand Avian Threats, Mortality, and Mitigation Opportunities*.
+
+Hanson, M., Hollingshead, N., Schuler, K., Siemer, W. F., Martin, P., & Bunting, E. M. (2021). Species, causes, and outcomes of wildlife rehabilitation in New York State. *PLOS ONE*, *16*(9), e0257675. <https://doi.org/10.1371/journal.pone.0257675>
+
+Miller, T. K., Pierce, K., Clark, E. E., & Primack, R. B. (2023). Wildlife rehabilitation records reveal impacts of anthropogenic activities on wildlife health. *Biological Conservation*, *286*, 110295. <https://doi.org/10.1016/j.biocon.2023.110295>
+
+Morten, J. M., Parsons, N. J., Schwitzer, C., Holderied, M. W., & Sherley, R. B. (2017). Body condition as a quantitative tool to guide hand-rearing decisions in an endangered seabird. *Animal Conservation*, *20*(5), 471–479. <https://doi.org/10.1111/acv.12338>
+
+Mullineaux, E., & Pawson, C. (2023). Trends in Admissions and Outcomes at a British Wildlife Rehabilitation Centre over a Ten-Year Period (2012–2022). *Animals : An Open Access Journal from MDPI*, *14*(1), 86. <https://doi.org/10.3390/ani14010086>
+
+Vanstreels, R. E. T., Parsons, N. J., Pistorius, P. A., & Schaefer, A. M. (2019). PROGNOSTIC INDICATORS OF IMMATURE REHABILITATED AFRICAN PENGUINS (SPHENISCUS DEMERSUS) IN SOUTH AFRICA. *Journal of Wildlife Diseases*, *55*(4), 758. <https://doi.org/10.7589/2018-05-134>
