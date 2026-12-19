@@ -8,8 +8,8 @@ Major softwares used were R, Quarto, tidyverse, arrow, glmnet, and knitr.
 
 ## Repository contents
 
-- `ABCD_Smartphone_Use_BMIN5030.qmd`: Project report and R analysis.
-- `ABCD_Smartphone_Use_BMIN5030.html`: Rendered report.
+- `BMIN5030_Smartphone_Use.qmd`: Project report and R analysis.
+- `BMIN5030_Smartphone_Use.html`: Rendered report.
 - `README.md`: Project overview.
 - `.gitignore`: Excludes local data and analysis files.
 
