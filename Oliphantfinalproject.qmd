@@ -1,0 +1,972 @@
+---
+title: "Endometriosis: A Secondary Analysis using Public Health Survey Data "
+subtitle: "BMIN5030 Final Project"
+author: "Tanaya Oliphant"
+format: html
+editor: visual
+number-sections: true
+embed-resources: true
+---
+
+------------------------------------------------------------------------
+
+## Overview {#sec-overview}
+
+For my final project, I will be conducting exploratory analysis on Endometriosis, using the [National Family and Growth Survey 2022-2023](https://www.cdc.gov/nchs/nsfg/documentation/2022-2023.html). I will only be utilizing the the Female respond files, which include data on endometrosis, as well as demographic, treatment/medical services utilization and data on other chronic conditions and reproduction/gynecological disease.
+
+The faculty members I attempted to reach out to were Grace Chan, MD, MPH, PhD ( CHOP pediatrician and epidemiologist )and Kurt Barnhart, MD, MSCE( Penn medicine physician ) , however, I did not recieve a response from faculty member, therefore I consulted with other instrutuctors from other courses. This includes Danielle Cullen, MD MPH, MSHP, assistant professor of pediatrics in emergency medicine and director of the implementatin science certificate program and faculty members within the department of Otorhinolaryngology, which is the department I work for. After speaking to my instructors and the attending physicians within my department, I was able to reconsider my approach to the project. This included making decisions on which data to use and the feasibility of the project.
+
+## Introduction {#sec-introduction}
+
+The overall goal of the project is to understand expand on the developing research on endometriosis, specifically within women’s reproductive health and quality of life. Endometriosis, along with other endocrine, reproductive and gynecological disorders/conditions, have shown to impact women’s overall health and quality of life. As growing research and evidence identifying a range of factors that impact the development of endometriosis, this project aims to explore the existing data to develop and propose further research questions.
+
+Endometriosis is a complex and interdisciplinary disease. Although the literature states that the condition begins within the lining of the uterus, it has been shown to spread to other areas of the body. This not only increases the risk of additional health conditions, it also makes it challenging to treat and surgically remove. Endometriosis’ complexity and ability to spread, is examined and assessed by medical expertise from a range of different clinical fields in order to to address and treat the complex condition.
+
+Lastly, endometriosis is often under reported, and women who experience symptoms of endometriosis receive a delay in diagnosis and treatment. The estimate wait time for diagnosis is 4 to 12 years, despite experience and living with symptoms in early adolescence years.
+
+The objectives of this project are to:
+
+1\) Examine the distribution and prevalence of endometrosis and endometrosis treatment
+
+2\) Investigate the statistical association between demographic, treatment factors and 1) endometrosis diagnosis and 2) endometrosis treatment.
+
+## Methods {#sec-methods}
+
+The data used to carry out the objectives of the project comes from the National Family and Growth Survey 2022-2023(NSFG). For this project, only the female respondant file will be used. The Female Respondant file contains a subset of data, where the respondants are only from females. This subset of data contains 8247 observations and 111 variables. This project only focus and include variables related to endometrosis diagnosis, endometrosis treatment and other treatment for reproductive issues, other reproductive diseases/conditions (PID, UF, Infertility, Ovulation/menstrual issues), potential risk factors for developing endometrosis and demographic factors. All variables select may not all be used in analysis. The project aims to address objectives 1 and 2 by conducting exploratory analysis and logistic regressions.
+
+Before conducting the analysis, the R packages are loaded and data file is read in. Since, only specific variables are needed for the analysis, only those specific variables are selected .
+
+### Methods 1: Read Packages Data, Extract Variables for project
+
+```{r}
+
+# read in packages
+
+library(readr)
+library(dplyr)
+library(tidyverse)
+library(survey)
+library(ggplot2)
+library(broom)
+library(patchwork)
+library(scales)
+
+getwd()
+file.exists("NSFG_2022_2023_FemPregPUFData1.csv")
+
+```
+
+```{r}
+
+# read dataset and select the variables 
+
+nsfg <- read_csv("NSFG_2022_2023_FemPregPUFData1.csv", # variables for analysis
+                 col_select = c("CaseID", "AGE_R", "RSCRRACE", "HISPANIC", "MENARCHE","ENDO", "ENDOCURR", "ENDOTREAT_1", "OVUPROB", "PCOS", "PARITY", "INFERT","EVERHYST", "HLPPRG","INFRTPRB_1", "PID", "UF", "TOTINCR", "CURR_INS", "WGT2022_2023","VEST","VECL"))
+
+```
+
+```{r}
+
+nsfg_clean <- nsfg |> # clean version of 
+  mutate(
+    across(
+      c(ENDOCURR, EVERHYST, PID, PCOS, OVUPROB, HLPPRG, UF),
+      ~ factor(
+        case_when(
+          .x == 1 ~ 1,
+          .x == 5 ~ 0,
+          TRUE ~ NA_real_
+        ),
+        levels = c(1, 0),
+        labels = c("Yes", "No"))),
+    
+    RSCRRACE = factor(RSCRRACE, #Race
+                      levels = c(1,2,3,4),
+                      labels = c("White","Black", "Hispanic", "Other")),
+    
+    INFERT = factor(INFERT, #infertility status
+                    levels = c(1, 2, 3), 
+                    labels = c("Surgically_sterile", "Infertile", "Fecund")),
+    
+    menarche_stage = case_when(#MENARCHE
+      MENARCHE %in% c(98, 99) ~ NA_character_,
+      MENARCHE < 12 ~  "early", # less than 12
+      MENARCHE >= 15 ~ "late", # greater than or equal to 15
+      MENARCHE >= 12 & MENARCHE <= 14 ~ "average", #between 12 and 14
+      TRUE ~ NA_character_),
+    
+    endo_treat_cat = case_when( # ENDOTREAT_1
+      ENDOTREAT_1 == 1 ~ "non_narcotic_meds",
+      ENDOTREAT_1 == 2 ~ "narcotic_meds", 
+      ENDOTREAT_1 == 3 ~ "hormonal_meds", 
+      ENDOTREAT_1 == 4 ~ "Prog_iud", 
+      ENDOTREAT_1 == 5 ~ "hysterectomy", 
+      ENDOTREAT_1 == 6 ~ "laparoscopy", 
+      ENDOTREAT_1 == 7 ~ "nonsurg_treat", 
+      ENDOTREAT_1 == 8 ~ "alternative", 
+      ENDOTREAT_1 == 9 ~ "none", 
+      TRUE ~ NA_character_),
+    
+    infert_prob  = case_when( # Infertility problems 
+      INFRTPRB_1 == 1 ~ "ovulation",
+      INFRTPRB_1 == 2 ~ "fallopian_tubes",
+      INFRTPRB_1 == 3 ~ "uterine",
+      INFRTPRB_1 == 4 ~ "endometriosis",
+      INFRTPRB_1 == 5 ~ "semen_sperm",
+      INFRTPRB_1 == 6 ~ "any_other",
+      INFRTPRB_1 == 7 ~ "no_infertility",
+      .default = NA_character_),
+    
+    insurance = case_when(# Insurance
+      CURR_INS == 1 ~ "Private", 
+      CURR_INS == 2 ~ "Public", 
+      CURR_INS == 3 ~ "Public", 
+      CURR_INS == 4 ~ "NotCovered",                         
+      .default = NA_character_),
+    
+    income = case_when( # Income
+      TOTINCR %in% 1:8   ~ "<$30K",
+      TOTINCR %in% 9:13  ~ " $30k - $75K",
+      TOTINCR %in% 14:15 ~ ">$75K"),
+    
+    age_groups = case_when(#age groups
+      AGE_R %in% c("15","16","17") ~ "< 18",
+      AGE_R %in% c("18","19","20",
+                   "21","22","23",
+                   "24","25","26",
+                   "27","28","29") ~ "18-29", 
+      AGE_R %in% c("30","31","32",
+                   "33","34","35",
+                   "36","37","38","39") ~ "30-39",
+      AGE_R %in% c("40","41", "42", 
+                   "43", "44","45",
+                   "46","47","48",
+                   "49","50") ~ "40-50"),
+    
+    EndoTreatment = case_when(ENDOTREAT_1 %in% 1:8 ~ 1, 
+                              ENDOTREAT_1 == 9 ~ 0, 
+                              TRUE ~ NA_real_),
+    Endo_diag = case_when(
+      ENDO == 1 ~ 1,
+      ENDO == 5 ~ 0, 
+      TRUE ~ NA_real_),
+    Ethnicity = case_when (
+      HISPANIC == 1 ~ 1,
+      HISPANIC == 2 ~ 0,
+      TRUE ~ NA_real_)  
+  )
+```
+
+The NSFG survey is a complex survey design, it is important use survey weights and account complex sampling design to ensure population-representative estimates.
+
+```{r}
+#preping weighted varibles for analysis 
+
+#population indicators 
+
+nsfg_clean <- nsfg_clean |> mutate(
+  #diagnosis of endometrosis 
+  in_analysis1 = Endo_diag  %in% c(0, 1)
+)
+
+nsfg_clean <- nsfg_clean |> mutate(
+  #treatment of endometrosis/particpants diagnosed with endo  
+  in_analysis2 = Endo_diag == 1
+)
+#design on ALL participants #survey design
+
+nsfg_design_all <- survey::svydesign(
+  ids = ~VECL,    #sample clusters
+  strata = ~VEST,     #identifies survey strata
+  weights = ~WGT2022_2023, # accutns for unequal selection probabities and survey weighting adjustments 
+  data = nsfg_clean, 
+  nest = TRUE
+)
+
+# Analysis populations  endo diagnosis and endo treatment 
+# restrict to the analysis population 
+
+# Endo diagnosis 
+nsfg_design1 <-subset(
+  nsfg_design_all, in_analysis1
+)
+
+# Endo treatment 
+nsfg_design2 <-subset(
+  nsfg_design_all, in_analysis2
+)
+
+#checking to ensure survey design code works
+
+class(nsfg_design1)
+class(nsfg_design2)
+class(nsfg_design_all)
+
+```
+
+### Methods 2: Exploratory Analysis
+
+#### Exploratory Analysis : Endometrosis Diagnosis Distribution and Prevalence
+
+##### Demographic
+
+To began the exploratory analysis, the count of participants who have ever been diagnosed with endometrosis is explored. The data set has two variables for endometrosis , one documenting if a participant has ever had an endometrosis diagnosis in their lifetime, and the other documenting if the participant currently has an endometrosis diagnosis at the time of screening. Both variables are explored.
+
+```{r}
+# Counting the number of participants who ever recieved a endometrosis diagnosis 
+
+# Endo_diag 
+
+nsfg_clean |> filter(Endo_diag == 1) |>
+  count () 
+
+# Counting the number of participants who currently have endometrosis 
+
+#ENDOCURR 
+
+
+nsfg_clean |> filter(ENDOCURR == "Yes") |> # currently have endo 
+  count () 
+
+# How many participant who have ever been diagnosed, currently have endo? 
+
+nsfg_clean |> 
+  filter( Endo_diag ==1, ENDOCURR == "Yes") |>
+  count()
+
+```
+
+In this survey, 294 women reported ever having a diagnosis of endometriosis, while 164 women had endometriosis at the time of the screening.
+
+##### Distribution
+
+To further explore the distribution of endometrosis, endometrosis by demographic subgroups, race, age and ethnicity are examined. The NSFG dataset has four categories for race, which include Hispanic, while also containing another variable "HISPANIC" which contains values for Hispanic and non-Hispanic. Both variables will be explore, however, only one variable will be used for final analysis.
+
+```{r}
+#distribution 
+
+#unadjusted 
+
+# The distribution of endometrosis cases across race, ethnicity and age groups ? 
+
+# The count of participants who reported have endometriosis by race.
+
+nsfg_clean |> filter(Endo_diag == 1) |> 
+  count (RSCRRACE)
+
+g1 <- ggplot(data = subset(nsfg_clean, Endo_diag == 1),
+             aes(x = RSCRRACE)) + # Race 
+  geom_bar() + 
+  labs( x = "Race",
+        y = "Number of Women diagnosed with ENDO", 
+        title = "Racial Distribution of Women with Endometrosis")
+
+#The count of participant who reported having endometriosis by ethnicity 
+
+
+nsfg_clean |> filter(Endo_diag == 1) |>
+  count (Ethnicity)
+
+
+g2 <- ggplot(data = subset(nsfg_clean, Endo_diag == 1),
+             aes(x = Ethnicity)) + # ethncity  
+  geom_bar() + 
+  labs( x = " Ethnicity",
+        y = "Number of Women diagnosed with ENDO", 
+        title = "Endo by ethncity")
+
+#The count of participant who reported having endometrosis by age group 
+
+
+nsfg_clean |> filter(Endo_diag == 1) |>
+  
+  count (age_groups)
+
+g3 <- ggplot(data = subset(nsfg_clean, Endo_diag == 1),
+             aes(x = age_groups)) + # age_group
+  geom_bar() +   
+  labs( x = "Age Group",
+        y = "Number of Women diagnosed with ENDO", 
+        title = "Age (group) Distribution of Women with Endometrosis")
+```
+
+Income and Insurance
+
+```{r}
+# Insurance and Income 
+
+nsfg_clean |> filter(Endo_diag == 1) |>
+  count (income)  # income
+
+nsfg_clean |> filter(Endo_diag == 1) |>
+  count (insurance)  # insurance
+```
+
+Particpants who reported having endometriosis over half of the participants had a total household income over \$75K and were covered under private insurance.
+
+##### Prevalence
+
+Race: Examining the prevalence race using ggplots.
+
+```{r}
+# understanding the prevelance of endometrosis 
+
+# proportion of endo by race, ethnicity and age group
+
+
+# Race 
+g4 <- ggplot(data = nsfg_clean, aes(x = RSCRRACE, fill = factor(Endo_diag))) +
+  geom_bar(position = "dodge") + geom_bar(position = "dodge") + 
+  scale_fill_manual( values = c("0" = "salmon1", "1"= "#FE9E94"), 
+                     labels = c("No", "Yes")) +
+  labs (
+    x = "Race", 
+    y = "Proportion", 
+    title = " Endometrosis by Race ",
+    fill = "Endometrosis"
+  )
+
+endo_race <- svyby(
+  ~Endo_diag,
+  ~RSCRRACE,
+  design = nsfg_design1,
+  FUN = svymean,
+  na.rm = TRUE
+)
+
+
+g4.2 <- ggplot(
+  data = endo_race, 
+  aes(x = factor(RSCRRACE), 
+      y = Endo_diag, fill =  factor(RSCRRACE))) + #prevalence
+  geom_col() +
+  scale_fill_manual(
+    values = c( "salmon", "#FE9E94", "salmon2", "#FECFCA")
+  ) +
+  scale_y_continuous(
+    labels = scales::label_percent())+
+  labs (
+    x = "Race", 
+    y = "Weighted Proportion (%)", 
+    title = " Prevalence of Endometrosis by Race "
+  ) + 
+  theme_minimal() +
+  theme(legend.position = "none")
+
+
+```
+
+Ethnicity- examining the prevalence of endometrosis by ethnicity using ggplots.
+
+```{r}
+# non-hispanic v. hispanic 
+g5 <- ggplot(data = nsfg_clean, aes(x = Ethnicity, fill = factor(Endo_diag))) +
+  geom_bar(position = "dodge") + 
+  scale_fill_manual( values = c("0" = "#DCA586", "1"= "#91502A"), 
+                     labels = c("No", "Yes"))+
+  labs (
+    x = " Hispanic v. Non-Hispanic", 
+    y = "Proportion", 
+    title = "Endometrosis Diagnosis By Ethnicity ",
+    fill = "Endometrosis")
+
+endo_ethnicity <- svyby(
+  ~Endo_diag,
+  ~Ethnicity,
+  design = nsfg_design1,
+  FUN = svymean,
+  na.rm = TRUE
+)
+
+g5.2 <- ggplot(
+  data = endo_ethnicity, 
+  aes(x = factor(Ethnicity), 
+      y = Endo_diag, 
+      fill= factor(Ethnicity))) + #prevalence
+  geom_col() +
+  scale_fill_manual(
+    values = c( "#DCA586", "#91502A")
+  ) +
+  scale_y_continuous(
+    labels = scales::label_percent())+
+  labs (
+    x = "Hispanic v. Non-Hispanic", 
+    y = "Weighted Proportion (%)", 
+    title = " Prevalence of Endometrosis by Ethncity "
+  ) + 
+  theme_minimal() +
+  theme(legend.position = "none")
+
+
+
+```
+
+Age Groups : Examining endometrosis prevalence by age groups using ggplots
+
+```{r}
+#Age 
+g6 <-ggplot(data = nsfg_clean, aes(x = age_groups, fill = factor(Endo_diag))) +
+  geom_bar(position = "dodge") + geom_bar(position = "dodge") + 
+  scale_fill_manual( values = c("0" = "#C16A38", "1"= "#DCA586"), 
+                     labels = c("No", "Yes")) +
+  labs (
+    x = "Age", 
+    y = "Proportion", 
+    title = " Endometrosis by Age group ",
+    fill = "Endometrosis"
+  )
+
+endo_age <- svyby(
+  ~Endo_diag,
+  ~age_groups,
+  design = nsfg_design1,
+  FUN = svymean,
+  na.rm = TRUE
+)
+
+g6.2 <- ggplot(
+  data = endo_age, 
+  aes(x = factor(age_groups), 
+      y = Endo_diag, 
+      fill= factor(age_groups))) + #prevalence
+  geom_col() +
+  scale_fill_manual(
+    values = c( "#DCA586", "#91502A", "#784122", "salmon4")
+  ) +
+  scale_y_continuous(
+    labels = scales::label_percent())+
+  labs (
+    x = "Age groups", 
+    y = "Weighted Proportion (%)", 
+    title = " Prevalence of Endometrosis by Age (groups) "
+  ) + 
+  theme_minimal() +
+  theme(legend.position = "none")
+
+```
+
+#### Exploratory Analysis: Risk factors
+
+- The counts of participants who reported ever having an endometriosis diagnosis by risk factors
+
+```{r}
+
+# How many participants had the following risk factors
+nsfg_clean |> filter(Endo_diag == 1, menarche_stage == "early") |>
+  count ()  # early menarche 
+
+nsfg_clean |> filter(Endo_diag == 1, PARITY == 0) |>
+  count () # never had children 
+
+nsfg_clean |> filter(Endo_diag == 1) |>
+  count (INFERT) # reported infertility status  
+```
+
+#### Exploratory Analysis: Overlapping Reproductive Conditions
+
+- The counts of participants who reported ever having an endometriosis diagnosis that also reported having been diagnosed with another overlapping/reproductive condition.
+
+```{r}
+
+#Particpants who have ever had a diagnosis of endometrosis and ever had a diagnosis of pcos 
+nsfg_clean |> filter(Endo_diag == 1) |> 
+  count (PCOS)  
+
+#Particpants who have ever had a diagnosis of endometrosis and ever had a diagnosis of pelvic inflammatory disease 
+
+nsfg_clean |> filter(Endo_diag == 1) |>
+  count (PID) 
+
+#Participants who ever had a diagnosis of endometrosis and ever had a diagnosis of uterine fibroids 
+
+nsfg_clean |> filter(Endo_diag == 1) |>
+  count (UF) 
+
+# Participants who ever had a diagnosis of endometrosis and also reported ever having menstrual and ovuation problems/issues 
+
+nsfg_clean |> filter(Endo_diag == 1) |>
+  count (OVUPROB) 
+```
+
+#### Exploratory Analysis : Endometrosis Treatment
+
+Examining participants who received a diagnosis of endometrosis and if they received treatment and which types of treatment. Calculating the weighted and unweighted outcomes.
+
+Treatment Unweighted
+
+```{r}
+# treatnment yes or no
+
+nsfg_clean |>
+  count(Endo_diag, EndoTreatment)
+
+#unweighted # recieved treatment 
+treatment_all2 <- nsfg_clean |>
+  filter(
+    Endo_diag == 1,
+    !is.na(EndoTreatment)
+  ) |>
+  count(EndoTreatment)
+
+treatment_all2
+
+# Treatment type 
+
+
+#unweighted treatment categories 
+
+treatment_all <- nsfg_clean |>
+  filter(
+    Endo_diag == 1,
+    EndoTreatment == 1,
+    !is.na(endo_treat_cat),
+    endo_treat_cat != "none"
+  ) |>
+  count(endo_treat_cat)
+
+treatment_all
+```
+
+Treatment weighted
+
+```{r}
+
+#weighted recieved treatment 
+treatment_weighted <- svymean(
+  ~factor(EndoTreatment),
+  design = nsfg_design2,
+  na.rm = TRUE
+)
+
+treatment_weighted
+
+#weight treatment categories 
+
+nsfg_design_treated <- subset(
+  nsfg_design2,
+  EndoTreatment == 1 & !is.na(endo_treat_cat)
+)
+
+#weighted prop 
+
+treatment_cat_weighted <- svymean(
+  ~factor(endo_treat_cat),
+  design = nsfg_design_treated,
+  na.rm = TRUE
+)
+
+treatment_cat_weighted
+```
+
+```{r}
+
+# checking for missing before graphing plots 
+
+table(nsfg_clean$EndoTreatment, useNA = "ifany")
+
+table(nsfg_clean$endo_treat_cat, useNA = "ifany")
+
+```
+
+### Methods 3: Measure of Association
+
+- Multiple logistic regressions were conducted to examine the association between factors and endometriosis diagnosis and endometriosis treatment. A quasi-binomial logistic regression was used for both models. Both outcomes for each model are binary and due to the models are developed using survey-weighted variables, the quasi-binomial family prevents warnings associated with non interger survey weights.
+
+#### Univariable Regressions Logistic Regression
+
+A series of univariable logistic regressions were conducted to examine the individual relationship between factors and 1) Endometrosis diagnosis 2) Endometrosis treatment.
+
+##### 1) Endometriosis Diagnosis
+
+```{r}
+# Univariable regressions 
+
+# Endometrosis diagnosis and demographic factors, including one risk factor 
+
+# Univariable logistic regressions 
+
+#Unadjusted 
+
+log_race <- svyglm( # race 
+  Endo_diag ~ RSCRRACE, 
+  design = nsfg_design1, 
+  family = quasibinomial())
+
+summary(log_race)
+exp(coef(log_race)) # odds ratio
+exp(confint(log_race)) #confidence intervals 
+
+
+log_ethnicity <- svyglm( # ethnicity  
+  Endo_diag ~ HISPANIC, 
+  design = nsfg_design1, 
+  family = quasibinomial())
+
+summary(log_ethnicity)
+exp(coef(log_ethnicity)) # odds ratio
+exp(confint(log_ethnicity)) #confidence intervals 
+
+log_age <- svyglm( # AGE_R 
+  Endo_diag ~ AGE_R, 
+  design = nsfg_design1, 
+  family = quasibinomial())
+
+summary(log_age)
+exp(coef(log_age)) # odds ratio
+exp(confint(log_age)) #confidence intervals 
+
+log_menarche <- svyglm( # MENARCHE 
+  Endo_diag ~ MENARCHE, 
+  design = nsfg_design1, 
+  family = quasibinomial())
+
+summary(log_menarche)
+exp(coef(log_menarche)) # odds ratio
+exp(confint(log_menarche)) #confidence intervals 
+
+
+```
+
+##### 2) Endometriosis Treatment
+
+```{r}
+
+# Univariable logistic regressions 
+
+log_race2 <-svyglm( # race 
+  EndoTreatment ~ RSCRRACE, 
+  design = nsfg_design2, 
+  family = quasibinomial())
+
+log_ethnicity2 <- svyglm( # ethnicity  # may exclude
+  EndoTreatment ~ HISPANIC, 
+  design = nsfg_design2, 
+  family = quasibinomial())
+
+log_age2 <- model_1 <- svyglm( # AGE_R 
+  EndoTreatment ~ AGE_R, 
+  design = nsfg_design2, 
+  family =  quasibinomial())
+
+log_income <- svyglm( # TOTINCR # total household income 
+  EndoTreatment ~ TOTINCR, 
+  design = nsfg_design2, 
+  family = quasibinomial())
+
+log_insurance <- svyglm( # CURR_INS
+  EndoTreatment ~ CURR_INS, 
+  design = nsfg_design2, 
+  family = quasibinomial())
+
+```
+
+#### Multivariable Logistic Regression
+
+To address objective 2, two multivariable logistic regressions were performed. The first regression models the association between race, age, menarche and a diagnosis of endometrosis. The second regression models the association between race, age, total income and current insurance status.
+
+##### 1) Endometriosis Diagnosis
+
+Model 1, endometriosis diagnosis, uses predictors race, age and menarche. Due to the predictor variables race and ethnicity both including hispanic as a category, only race was included in the model to avoid any potential overlapping.
+
+```{r}
+
+#Multivariable log regression 
+# adjusted 
+
+#create the model 
+
+model_1 <- svyglm(
+  Endo_diag ~ RSCRRACE +  AGE_R + MENARCHE, 
+  design = nsfg_design1, 
+  family = quasibinomial())
+
+#summary of the model
+
+summary(model_1)
+exp(coef(model_1)) # odds ratio
+exp(confint(model_1)) #confidence intervals 
+
+# Putting model results into a dataframe to use for graphing 
+
+model1_results <- tidy( #model results 
+  model_1,
+  conf.int = TRUE,
+  exponentiate = TRUE
+) |>
+  select(
+    term,
+    estimate,
+    conf.low,
+    conf.high,
+    p.value
+  ) |>
+  mutate(
+    across(
+      c(estimate, conf.low, conf.high),
+      ~round(.x, 2)
+    ),
+    p.value = round(p.value, 3)
+  )
+
+
+```
+
+##### 2) Endometriosis Treatment
+
+Model 2, Endometriosis treatment , uses predictors race, age, income and insurance.
+
+```{r}
+
+#create the model 
+
+model_2 <- svyglm (
+  EndoTreatment ~ RSCRRACE + AGE_R + TOTINCR + CURR_INS,
+  design = nsfg_design2, 
+  family =  quasibinomial())
+
+#summary of the model
+
+summary(model_2)
+exp(coef(model_2)) # odds ratio
+exp(confint(model_2)) #confidence intervals 
+
+
+# Putting model results into a dataframe to use for graphing 
+
+model2_results <- tidy( #model results 
+  model_2,
+  conf.int = TRUE,
+  exponentiate = TRUE
+) |>
+  select(
+    term,
+    estimate,
+    conf.low,
+    conf.high,
+    p.value
+  ) |>
+  mutate(
+    across(
+      c(estimate, conf.low, conf.high),
+      ~round(.x, 2)
+    ),
+    p.value = round(p.value, 3)
+  )
+
+```
+
+## Results {#sec-results}
+
+Graphs and summary of findings.
+
+### Distribution
+
+demographic distribution and prevalence graphs
+
+```{r}
+# distrubtion 
+
+g1 #race 
+g2 #ethncitiy
+g3 #age
+
+```
+
+### Prevalence
+
+prevalence
+
+```{r}
+#prevalence graphs  #race #unweighted  and weighted 
+
+g4 + g4.2 + plot_annotation(tag_levels = "A")
+
+```
+
+Ethnicity
+
+```{r}
+g5 + g5.2 + plot_annotation(tag_levels = "A")
+```
+
+The plots for ethncity show that distribution and prevalence are higher for particpants who identified as hispanic compared non-hispanic particpants.
+
+Age_group
+
+```{r}
+
+g6 + g6.2 + plot_annotation(tag_levels = "A")
+```
+
+The age group plot show that the distribution of being diagnosed with endometriosis is low in all age groups. However, for the participants who did receive a endometriosis diagnosis, the prevalence is higher in participants above the age of 30.
+
+Treatment
+
+treatment graphs
+
+```{r}
+treatment_weighted_df <- data.frame(
+  Treatment = c("No", "Yes"),
+  Proportion = as.numeric(coef(treatment_weighted))
+)
+
+
+treatment_weighted_df #treatment yes or no 
+
+#plot
+treat <- ggplot( 
+  treatment_weighted_df,
+  aes(x = Treatment, y = Proportion, fill = Treatment) #treatment plot
+) +
+  geom_col() +
+  scale_fill_manual(
+    values = c(
+      "No" = "pink",
+      "Yes" = "hotpink"
+    )
+  ) +
+  scale_y_continuous(
+    labels = scales::label_percent()
+  ) +
+  labs(
+    title = "Endometriosis Treatment Utilization",
+    x = "Ever Received Treatment",
+    y = "Weighted Percentage"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+
+#treatment cat 
+treatment_cat_df <- data.frame( #treatment types 
+  Treatment = sub(
+    "^factor\\(endo_treat_cat\\)",
+    "",
+    names(coef(treatment_cat_weighted))
+  ),
+  Proportion = as.numeric(coef(treatment_cat_weighted))
+)
+
+treatment_cat_df
+
+treatcat <- ggplot( #plot
+  treatment_cat_df,
+  aes(
+    x = reorder(Treatment, Proportion),
+    y = Proportion
+  )
+) +
+  geom_col(fill = "salmon") +
+  coord_flip() +
+  scale_y_continuous(
+    labels = scales::label_percent()
+  ) +
+  labs(
+    title = "Distribution of Endometriosis Treatment Types",
+    x = "Treatment Type",
+    y = "Weighted Percentage"
+  ) +
+  theme_minimal()
+
+sum(treatment_weighted_df$Proportion)
+sum(treatment_cat_df$Proportion)
+treatment_weighted_df |>
+  mutate(Percentage = round(Proportion * 100, 1))
+treatment_cat_df |>
+  mutate(Percentage = round(Proportion * 100, 1))
+
+```
+
+```{r}
+
+# Treatment and treatment type plots 
+treat
+treatcat
+```
+
+For treatment utilization, the participants who received a diagnosis of endometriosis, more than 75% received treatment. More than 60% of this treatment included the use of non-narcotic medication.
+
+### Logistic Regressions
+
+#### Endometrosis diagnosis
+
+```{r}
+
+model1_results 
+
+```
+
+The endometriosis diagnosis model showed that Hispanic as a race and age were statistically significantly associated with receiving an endomtrosis diagnosis. The other Non-Hispanic race (Black and other), age and menarche were not show statistically significant predictors of endometriosis diagnosis.
+
+```{r}
+forest_1 <- tidy(
+  model_1,
+  exponentiate = TRUE,
+  conf.int = TRUE
+) |>
+  filter(term != "(Intercept)")
+
+forestplot1 <- ggplot(forest_1,
+             aes(x = estimate, y = reorder(term, estimate))) +
+  geom_point(color = "salmon2", size = 3) +
+  geom_errorbar(
+    aes(xmin = conf.low, xmax = conf.high),
+    orientation = "y",
+    width = 0.2
+  ) +
+  geom_vline(xintercept = 1, linetype = "dashed") +
+  scale_x_log10() +
+  labs(
+    title = "Factors Associated with Endometriosis Diagnosis",
+    x = "Adjusted Odds Ratio (95% CI)",
+    y = "Predictors"
+  ) +
+  theme_minimal()
+
+forestplot1 
+```
+
+The forest plot for model one shows the odds ration (OR) of receiving an endometriosis diagnosis by predictor variables. The plot shows that Hispanic race and age had a higher odds of receiving a endometriosis diagnosis compared to the other predictor variables. The plot and table also shows that Menarche's estimate is closet to one, therefore it is assumed that this is no association between menarche and endometrosis diagnosis in this model.
+
+#### Endometriosis Treatment
+
+```{r}
+
+model2_results
+```
+
+The endometriosis treatment model shows that there no statistically significant association with the predictors and receiving an endometriosis treatment. Income show's a positive association, however, the association is not statistically significant.
+
+```{r}
+forest_2 <- tidy(
+  model_2,
+  exponentiate = TRUE,
+  conf.int = TRUE
+) |>
+  filter(term != "(Intercept)")
+
+forestplot2 <- ggplot(forest_2,
+             aes(x = estimate, y = reorder(term, estimate))) +
+  geom_point(color = "hotpink", size = 3) +
+  geom_errorbar(
+    aes(xmin = conf.low, xmax = conf.high),
+    orientation = "y",
+    width = 0.2
+  ) +
+  geom_vline(xintercept = 1, linetype = "dashed") +
+  scale_x_log10() +
+  labs(
+    title = "Factors Associated with Endometriosis Treatment",
+    x = "Adjusted Odds Ratio (95% CI)",
+    y = "Predictors"
+  ) +
+  theme_minimal()
+
+forestplot2 
+```
+
+The forest plot for model 2 shows the OR of receiving endometriosis treatment by predictor variables. One can see how the predictors variables Insurance (CURR_INS) and Non-Hispanic race have a lower odds of receiving endometriosis treatment, while Hispanic race has a higher odds. The OR of age, sits closer to the reference line, which can be assumed that race shows little to now association.
+
+## Conclusion
+
+To conclude, this project utilized the NSFG data to explore endometriosis distribution, prevalence and statistical associations. The findings from this project show that endometriosis is more prevalent among races who identify as Hispanic and women over the age of 30. At the moment the only factors seen to be statistically associated endometriosis treatment is Hispanic as a race and age, while there is no evidence that support any statistical association for endometriosis treatment.
