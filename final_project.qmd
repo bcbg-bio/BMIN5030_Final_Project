@@ -1,0 +1,899 @@
+---
+title: "Demographic and Socioeconomic Disparities in Breast Cancer Screening"
+subtitle: "BMIN5030 Final Project"
+author: "Diya Asawa"
+format: html
+editor: visual
+number-sections: true
+embed-resources: true
+---
+
+------------------------------------------------------------------------
+
+## Overview {#sec-overview}
+
+This project examines how socioeconomic and demographic characteristics are associated with mammography utilization among women aged 40–74 in the United States using data from the 2024 Behavioral Risk Factor Surveillance System (BRFSS). The analysis focuses on household income, education, age, race and ethnicity, and health insurance coverage to better understand disparities in preventive healthcare usage.
+
+## Introduction {#sec-introduction}
+
+Breast cancer is one of the most commonly diagnosed cancers among women in the United States, with approximately one in eight women developing invasive breast cancer during their lifetime. The American Cancer Society estimated 310,720 new cases of invasive breast cancer and 42,250 breast cancer deaths among women in 2024. Mammography helps detect breast cancer at an earlier stage, when treatment is often more effective. The U.S. Preventive Services Task Force (USPSTF) recommends mammography every two years for women aged 40–74 at average risk \[2\].
+
+However, not all women receive regular mammograms. According to the Centers for Disease Control and Prevention (CDC), approximately one in four women aged 50–74 had not received a mammogram within the previous two years in 2022. Although health insurance can reduce financial barriers to healthcare, having insurance does not necessarily ensure equal access to mammography. Understanding how screening participation differs across socioeconomic and demographic groups may help identify disparities that remain despite insurance coverage.
+
+Using data from the 2024 BRFSS, this project addresses the following research question: How are socioeconomic and demographic factors associated with mammography utilization among women aged 40–74 in the United States, and do income-related disparities persist after accounting for health insurance coverage?
+
+Descriptive statistics and visualizations were used to compare mammography utilization across socioeconomic and demographic groups. Multivariable logistic regression was used to examine these associations while accounting for other characteristics. An interaction analysis was conducted to determine whether the relationship between income and mammography utilization differed by insurance status.Predictive modeling was also used to evaluate how well socioeconomic and demographic characteristics could predict mammography utilization among insured women.
+
+## Methods {#sec-methods}
+
+### Data Source
+
+The Data for this project were obtained from the CDC's 2024 Behavioral Risk Factor Surveillance System (BRFSS). The 2024 dataset was selected because it is the most recent survey year that includes questions about mammography.The original dataset consists of 457,670 observations and 301 variables. This analysis focuses on women aged 40–74 across 49 participating US states and the District of Columbia, excluding US territories. Tennessee is not included in the 2024 dataset because it did not meet the minimum data collection requirements \[5\].
+
+### Data Acquisition
+
+First, the following packages are loaded. The 2024 BRFSS dataset was downloaded from the CDC website in SAS Transport (.XPT) format. The haven package was used to import the dataset into R and tidyverse was used for data cleaning, modification, and visualization.
+
+```{r}
+# Load packages for data import and analysis
+library(tidyverse)
+library(haven)
+```
+
+```{r}
+#Import the 2024 BRFSS dataset
+brfss <- read_xpt("Data/LLCP2024.XPT")
+
+# Check the number of observations and variables
+dim(brfss)
+
+```
+
+### Variable Selection
+
+Of the 301 variables in the original dataset, eight were selected. Mammography utilization within the past two years was selected as the outcome variable and it is also consistent with the recommended screening interval for women at average risk. Household income was included to examine differences in utilization across different income groups, education level was included as an additional socioeconomic factor. Age and race and ethnicity were included to examine and account for demographic differences in mammography utilization. Health insurance coverage was included to assess whether the relationship between income and usage differed by insurance status. Sex and state variables were retained to define the study population.
+
+```{r}
+# Select variables relevant to the analysis
+
+brfss_selected <- brfss |>
+  select(
+    # Socioeconomic and demographic variables
+    INCOME3, `_RACE`, `_AGE80`, EDUCA ,
+
+    # Health insurance coverage
+    `_HLTHPL2`,
+
+    # Population selection
+    SEXVAR, `_STATE`,
+
+    # Mammography utilization
+    `_MAM402Y`
+    
+  )
+
+dim(brfss_selected)
+
+```
+
+### Study Population
+
+The dataset was filtered to female respondents aged 40–74, consistent with the USPSTF breast cancer screening recommendations. Geographic locations were filtered using the state codes provided in the CDC's 2024 BRFSS Codebook. Codes within the range of 1–56 correspond to US states and Washington, DC, while codes 66, 72, and 78 represent Guam, Puerto Rico, and the US Virgin Islands, respectively. Therefore, only respondents with state codes of 56 or below were kept. This means that the analysis included 49 participating US states and Washington, DC \[5\]
+
+```{r}
+# Filter the dataset 
+brfss_filter <- brfss_selected |>
+  filter(
+    SEXVAR == 2,    #Female respondents only 
+    `_AGE80` >= 40, #Filter age between 40 and 74. Minimum age of 40
+    `_AGE80` <= 74, #Maximum age of 74
+    `_STATE` <= 56, #Include all participating states in the US as well as Washington DC, excluding territories 
+  )
+
+# Check after removing missing and invalid responses
+dim(brfss_filter)
+
+```
+
+After applying these restrictions, 140,816 respondents were included in the sample.
+
+### Removing missing and invalid responses
+
+Respondents with missing, unknown or invalid responses for any of the 5 variables were excluded. This was done to make sure that that all respondents included in the analysis had valid information for the variables of interest.
+
+```{r}
+# Filter out missing and invalid responses 
+brfss_clean <- brfss_filter |>
+  filter(
+    `_MAM402Y` %in% c(1, 2),  # Mammography usage
+    INCOME3 %in% 1:11,        # Household income
+    `_RACE` %in% 1:8,         # Race and ethnicity
+    EDUCA %in% 1:6,           # Education
+    `_HLTHPL2` %in% c(1, 2)   # Health insurance coverage
+  )
+
+# Check the dimensions after cleaning
+dim(brfss_clean)
+```
+
+After cleaning, the final sample consisted of 106,992 women. A total of 33,824 respondents (24.0% of the eligible sample) were excluded due to missing or invalid responses.
+
+### Reorganizing Variables
+
+Mammography usage was converted into a binary outcome where 1 indicated that a respondent had received a mammogram within the past two years and 0 indicated that she had not. Household income was divided into 11 income categories (as given by the original dataset), age was grouped into seven five year intervals, and race and ethnicity were categorized into eight groups (as given by the original dataset). Health insurance coverage was categorized as insured or uninsured. Level of education was grouped into four categories by combining education levels below high school graduation. This was done to avoid groups with few respondents.
+
+```{r}
+# Convert mammography usage into a binary outcome
+brfss_recoded <- brfss_clean |>
+  mutate(
+    mammogram = if_else(`_MAM402Y` == 1, 1, 0) # 1 = received a mammogram, 0 = did not receive a mammogram
+  )
+
+# Check the recoded mammography variable
+brfss_recoded |>
+  count(mammogram)
+
+# Recode household income into corresponding 11 income categories
+brfss_recoded <- brfss_recoded |>
+  mutate(
+    income = factor(
+      INCOME3,
+      levels = 1:11,
+      labels = c(
+        "Less than $10,000",
+        "$10,000-$14,999",
+        "$15,000-$19,999",
+        "$20,000-$24,999",
+        "$25,000-$34,999",
+        "$35,000-$49,999",
+        "$50,000-$74,999",
+        "$75,000-$99,999",
+        "$100,000-$149,999",
+        "$150,000-$199,999",
+        "$200,000 or more")
+    )
+  )
+
+#Check income categories
+brfss_recoded |>
+  count(income)
+
+# Recode race and ethnicity into descriptive categories
+brfss_recoded <- brfss_recoded |>
+  mutate(
+    race = factor(
+      `_RACE`,
+      levels = 1:8,
+      labels = c(
+        "White",
+        "Black",
+        "American Indian or Alaska Native",
+        "Asian",
+        "Native Hawaiian or Pacific Islander",
+        "Other Race",
+        "Multiracial",
+        "Hispanic" )
+    )
+  )
+# Check
+brfss_recoded |>
+  count(race)
+
+# Categorize age into five-year age groups
+brfss_recoded <- brfss_recoded |>
+  mutate(
+    age_group = cut(
+      `_AGE80`,
+      breaks = c(40, 45, 50, 55, 60, 65, 70, 75),#specify breaks 
+      right = FALSE, #lower boundary but exclude the upper boundary
+      labels = c(
+        "40-44",
+        "45-49",
+        "50-54",
+        "55-59",
+        "60-64",
+        "65-69",
+        "70-74"
+      )
+    )
+  )
+
+# Check the recoded age groups
+brfss_recoded |>
+  count(age_group)
+
+
+# Recode health insurance coverage
+brfss_recoded <- brfss_recoded |>
+  mutate(
+    insurance = factor(
+      `_HLTHPL2`,
+      levels = c(1, 2),
+      labels = c("Insured", "Uninsured")
+    )
+  )
+
+#Check the insurance categories
+brfss_recoded |>
+  count(insurance)
+
+# reorganize educational level into four categories
+# Combine education levels below high school graduation
+brfss_recoded <- brfss_recoded |>
+  mutate(
+    education = factor(
+      EDUCA,
+      levels = 1:6,
+      labels = c(
+        "Less than high school",
+        "Less than high school",
+        "Less than high school",
+        "High school graduate or GED",
+        "Some college or technical school",
+        "College graduate"
+      )
+    )
+  )
+
+# Check education categories
+brfss_recoded |>
+  count(education)
+
+# Check the number of observations and variables after recoding
+dim(brfss_recoded)
+
+```
+
+### Statistical Analysis
+
+Descriptive statistics were used to summarize the study population and calculate mammography utilization across income, education, age, racial and ethnic groups, and insurance categories. Bar plots were used to compare utilization rates across these categorical variables, with a dashed reference line representing the overall utilization rate.
+
+Logistic regression was used because mammography utilization was a binary outcome. Three models were developed to examine the association between household income and mammography utilization, progressively adjusting for age, race and ethnicity, education, and health insurance coverage. Associations were expressed as odds ratios.
+
+An additional logistic regression model included an interaction between household income and health insurance coverage to examine whether the income association differed by insurance status. A likelihood ratio chi-square test was used to compare models with and without the interaction. Statistical significance was assessed at a threshold of p \< 0.05.
+
+A secondary analysis compared logistic regression and random forest models to evaluate how well socioeconomic and demographic characteristics could predict mammography utilization among insured women. Model performance was assessed using 10-fold cross-validation and the area under the receiver operating characteristic curve (AUC).
+
+All analyses were conducted without survey weighting. Therefore, the results describe associations within the analytical sample rather than nationally representative estimates.
+
+## Results {#sec-results}
+
+### Overview of the Study Population
+
+Respondent counts and percentages were calculated to describe the study population and identify differences in the number of respondents across groups before analysis of the mammography screening usage.
+
+```{r}
+
+# Calculate the number and percentage of respondents by mammography status
+brfss_recoded |>
+  count(mammogram) |>
+  mutate(percentage = round(n / sum(n) * 100, 2))
+
+# Household income distribution
+brfss_recoded |>
+  count(income) |>
+  mutate(percentage = round(n / sum(n) * 100, 2))
+
+# Education background distribution
+brfss_recoded |>
+  count(education) |>
+  mutate(percentage = round(n / sum(n) * 100, 2))
+
+# Race and ethnicity distribution
+brfss_recoded |>
+  count(race) |>
+  mutate(percentage = round(n / sum(n) * 100, 2))
+
+# Age distribution
+brfss_recoded |>
+  count(age_group) |>
+  mutate(percentage = round(n / sum(n) * 100, 2))
+
+# Health insurance coverage distribution
+brfss_recoded |>
+  count(insurance) |>
+  mutate(percentage = round(n / sum(n) * 100, 2))
+```
+
+81,681 (76.34%) women reported receiving a mammogram within the past two years out of the 106,992 women included in the analysis. Most respondents had health insurance (96.25%), while 3.75% were uninsured. College graduates accounted for 46.66% of the sample, and non-Hispanic White respondents accounted for 77.55%. The largest age group was 65–69 years (17.53%), and the most common household income category was \$50,000–\$74,999 (16.35%).
+
+### Mammography Utilization Across Demographic and Socioeconomic Groups
+
+Mammography utilization was compared across socioeconomic and demographic groups to identify differences in screening participation. The dashed reference line represents the overall usage rate of 76.34% in the sample.
+
+#### Household Income
+
+Mammography usage was compared across household income categories to examine the relationship between income and screening participation.
+
+```{r}
+# Calculate mammography usage within each income group
+income_rates <- brfss_recoded |>
+  group_by(income) |>
+  summarize(
+    n = n(), #Number of respondents
+    percentage = mean(mammogram) * 100 #mammography usage rate
+  )
+
+#Display income rates
+income_rates
+```
+
+#### Mammography usage by household income graph
+
+```{r}
+# mammography usage by household income
+ggplot(income_rates, aes(x = income, y = percentage)) +
+  geom_col(fill = "palevioletred3") +
+  geom_hline(
+    yintercept = mean(brfss_recoded$mammogram) * 100,
+    linetype = "dashed"
+  )  +
+  geom_text(
+    aes(label = paste0(round(percentage, 1), "%")),
+    hjust = -0.2,
+    size = 3.5
+  ) +
+  coord_flip() +
+  labs(
+    title = "Mammography Utilization by Household Income",
+    x = "Household Income ($)",
+    y = "Mammography Utilization (%)"
+  ) +
+  ylim(0, 100) +
+  theme_minimal()
+```
+
+Mammography utilization increased across household income categories, from 60.2% among women earning less than \$10,000 to 84.0% among those earning \$200,000 or more. Respondents in all income categories below \$50,000 had utilization rates below the overall sample rate.
+
+### Education
+
+```{r}
+# Calculate mammography utilization within each education group
+education_rates <- brfss_recoded |>
+  group_by(education) |>
+  summarize(
+    n = n(),
+    percentage = mean(mammogram) * 100
+  )
+
+education_rates
+```
+
+#### Mammography Utilization by Education level graph
+
+```{r}
+#  mammography utilization by educational level graph
+ggplot(education_rates, aes(x = education, y = percentage)) +
+  geom_col(fill = "#D4A373") +
+  geom_hline(
+    yintercept = mean(brfss_recoded$mammogram) * 100,
+    linetype = "dashed"
+  ) +
+  geom_text(
+    aes(label = paste0(round(percentage, 1), "%")),
+    hjust = -0.2,
+    size = 3.5
+  ) +
+  coord_flip() +
+  labs(
+    title = "Mammography Utilization by Educational Attainment",
+    x = "Educational level",
+    y = "Mammography Utilization (%)"
+  ) +
+  ylim(0, 100) +
+  theme_minimal()
+```
+
+Mammography utilization increased with educational attainment, ranging from 62.2% among women who had not completed high school to 80.6% among college graduates. College graduates were the only education group with utilization above the overall sample rate.
+
+### Race and Ethnicity
+
+```{r}
+# Calculate mammography utilization within each racial and ethnic group
+race_rates <- brfss_recoded |>
+  group_by(race) |>
+  summarize(
+    n = n(),
+    percentage = mean(mammogram) * 100
+  )
+
+race_rates
+```
+
+#### Mammography Usage by Race and ethnicity graph
+
+```{r}
+# mammography usage by race and ethnicity
+ggplot(race_rates, aes(x = race, y = percentage)) +
+  geom_col(fill = "#8D79AD") +
+  geom_hline(
+    yintercept = mean(brfss_recoded$mammogram) * 100,
+    linetype = "dashed"
+  ) +
+  geom_text(
+    aes(label = paste0(round(percentage, 1), "%")),
+    hjust = -0.2,
+    size = 3.5
+  ) +
+  coord_flip() +
+  labs(
+    title = "Mammography Utilization by Race and Ethnicity",
+    x = "Race and Ethnicity",
+    y = "Mammography Utilization (%)",
+  ) +
+  ylim(0, 100) +
+  theme_minimal()
+```
+
+Mammography utilization varied across racial and ethnic groups. Non-Hispanic Black respondents had the highest observed utilization rate (81.4%), followed by non-Hispanic White respondents (77.0%). American Indian or Alaska Native respondents had the lowest rate (66.9%).
+
+#### Age Groups
+
+```{r}
+# Calculate mammography utilization within each age group
+age_rates <- brfss_recoded |>
+  group_by(age_group) |>
+  summarize(
+    n = n(),
+    percentage = mean(mammogram) * 100
+  )
+
+age_rates
+```
+
+#### Mammography Utilization by Age Group Graph
+
+```{r}
+# mammography utilization by age group graph
+ggplot(age_rates, aes(x = age_group, y = percentage)) +
+  geom_col(fill = "#6995AE") +
+  geom_hline(
+    yintercept = mean(brfss_recoded$mammogram) * 100,
+    linetype = "dashed"
+  ) +
+  geom_text(
+    aes(label = paste0(round(percentage, 1), "%")),
+    hjust = -0.2,
+    size = 3.5
+  ) +
+  coord_flip() + #flipped for better visual understanding
+  labs(
+    title = "Mammography Utilization by Age Group",
+    x = "Age Group (Years)",
+    y = "Mammography Utilization (%)"
+  ) +
+  ylim(0, 100) +
+  theme_minimal()
+```
+
+Mammography utilization increased across older age groups, ranging from 58.5% among women aged 40–44 and 82.1% among women aged 70–74. The largest increase between adjacent age groups was observed between women aged 40–44 and 45–49.
+
+#### Health Insurance Coverage
+
+```{r}
+# Calculate mammography utilization by health insurance coverage
+insurance_rates <- brfss_recoded |>
+  group_by(insurance) |>
+  summarize(
+    n = n(),
+    percentage = mean(mammogram) * 100
+  )
+
+insurance_rates
+```
+
+#### Mammography Utilization by Health Insurance Coverage
+
+```{r}
+# Visualize mammography utilization by health insurance coverage
+ggplot(insurance_rates, aes(x = insurance, y = percentage)) +
+  geom_col(fill = "#589C91", width = 0.5) +
+  geom_hline(
+    yintercept = mean(brfss_recoded$mammogram) * 100,
+    linetype = "dashed"
+  ) +
+  geom_text(
+    aes(label = paste0(round(percentage, 1), "%")),
+    hjust = -0.2,
+    size = 3.5
+  ) +
+  coord_flip() +
+  labs(
+    title = "Mammography Utilization by Health Insurance Coverage",
+    x = "Health Insurance Coverage",
+    y = "Mammography Utilization (%)"
+  ) +
+  ylim(0, 100) +
+  theme_minimal()
+```
+
+Mammography utilization was higher among insured women (77.7%) than uninsured women (41.3%). This difference motivated further examination of screening usage rates across income groups according to insurance status.
+
+### Mammography Utilization by Household Income and Insurance Coverage
+
+Mammography utilization was compared across household income categories separately for insured and uninsured women to examine whether income-related differences were also present among women with health insurance.
+
+```{r}
+# Calculate mammography utilization by income and insurance status
+income_insurance_rates <- brfss_recoded |>
+  group_by(income, insurance) |>
+  summarize(
+    n = n(),
+    percentage = mean(mammogram) * 100,
+    .groups = "drop" # Remove grouping after summarizing
+  )
+
+income_insurance_rates
+```
+
+#### Mammography utilization by income and insurance status graph
+
+```{r}
+# mammography utilization by income and insurance status graph 
+ggplot(income_insurance_rates,
+       aes(x = income, y = percentage,
+           color = insurance, group = insurance)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 3) +
+  scale_color_manual(
+    values = c("Insured" = "#589C91",
+               "Uninsured" = "#CD6889")
+  ) +
+  labs(
+    title = "Mammography Utilization by Income and Insurance Coverage",
+    x = "Household Income",
+    y = "Mammography Utilization (%)",
+    color = "Insurance Status"
+  ) +
+  ylim(0, 100) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1) #angle the labels on x-axis for better visualization. 
+  )
+```
+
+Insured women had higher mammography utilization across all household income categories. Among insured women, utilization increased from 62.4% in the lowest income category to approximately 84.2% in the highest. Uninsured women consistently reported lower utilization and did not demonstrate the same pattern of increasing utilization with income.
+
+These findings suggest that both household income and insurance status are associated with mammography utilization. The comparisons do not yet account for differences in age, race and ethnicity, or education, which were addressed in the following logistic regression analysis below.
+
+### Logistic Regression
+
+Four logistic regression models were fitted to examine the association between household income and mammography utilization while progressively accounting for other demographic and socioeconomic characteristics. Respondents with household incomes below \$10,000 served as the reference income group. Results are presented as odds ratios (ORs), where values greater than 1 indicate higher odds of mammography utilization and values below 1 indicate lower odds relative to the reference group.
+
+#### Model 1: Association Between Mammography Usage and Income only
+
+```{r}
+# Examine the unadjusted association between income and mammography utilization
+model1 <- glm(
+  mammogram ~ income,
+  data = brfss_recoded,
+  family = binomial
+)
+
+```
+
+#### Model 2: Association Between Income and Mammography Utilization Adjusted for **Age, Race/Ethnicity, and Education**
+
+```{r}
+# Examine the association between income and mammography utilization
+# after accounting for age, race/ethnicity, and education
+model2 <- glm(
+  mammogram ~ income + age_group + race + education,
+  data = brfss_recoded,
+  family = binomial
+)
+```
+
+#### Model 3: Association Between Income and Mammography Utilization Adjusted for **Age, Education,Race/Ethnicity** and Insurance Coverage
+
+```{r}
+# Examine the association between income and mammography utilization
+# after accounting for age, race/ethnicity, and insurance coverage
+model3 <- glm(
+  mammogram ~ income + age_group + race + education + insurance,
+  data = brfss_recoded,
+  family = binomial
+)
+```
+
+```{r}
+# Compare odds ratios across the three models for each income group
+income_terms <- names(coef(model1))[-1]
+
+income_ORs <- data.frame(
+  Income = levels(brfss_recoded$income)[-1],
+  Model_1 = round(exp(coef(model1)[income_terms]), 2),
+  Model_2 = round(exp(coef(model2)[income_terms]), 2),
+  Model_3 = round(exp(coef(model3)[income_terms]), 2)
+)
+
+income_ORs
+```
+
+Respondents with household incomes of \$200,000 or more had 3.47 times the odds of receiving a mammogram compared with those earning less than \$10,000 in Model 1. This odds ratio remained approximately 3.47 after adjusting for age, race/ethnicity, and education in Model 2 and decreased to 3.18 after accounting for health insurance coverage in Model 3. These findings suggest that differences in insurance coverage alone do not fully account for the observed differences in mammography utilization across income groups. Even after adjusting for insurance coverage, age, race/ethnicity, and education, women with higher household incomes had greater odds of receiving a mammogram. This suggests that barriers beyond insurance coverage may contribute to differences in utilization
+
+#### Model 4: Interaction Between Household Income and Health Insurance Coverage
+
+Although Model 3 accounts for health insurance coverage, it assumes that the association between income and mammography utilization is the same for insured and uninsured women. An interaction between income and insurance status was therefore included in Model 4 to examine whether this association differs between the two groups.
+
+```{r}
+# Examine whether the association between income and mammography
+# utilization differs by health insurance status
+model4 <- glm(
+  mammogram ~ income * insurance + age_group + race + education,
+  data = brfss_recoded,
+  family = binomial
+)
+summary(model4)
+
+```
+
+```{r}
+# Calculate adjusted odds ratios by insurance status and Compare the highest and lowest income categories
+
+insured_OR <- exp(coef(model4)["income$200,000 or more"])
+
+uninsured_OR <- exp(
+  coef(model4)["income$200,000 or more"] + 
+  coef(model4)["income$200,000 or more:insuranceUninsured"]
+)
+
+data.frame(
+  Insurance = c("Insured", "Uninsured"),
+  OR = round(c(insured_OR, uninsured_OR), 2)
+)
+```
+
+After adjusting for age, race/ethnicity, and education, the odds ratio comparing the highest and lowest income groups was 3.37 among insured women and 1.39 among uninsured women. These results suggest that having health insurance does not eliminate differences in mammography utilization across income groups
+
+#### Interaction Test and Sample Sizes
+
+A likelihood ratio test was used to compare Models 3 and 4 to determine whether the association between household income and mammography utilization differed significantly between insured and uninsured women.
+
+```{r}
+# Compare models with and without the income insurance interaction
+anova(model3, model4, test = "Chisq")
+
+# Examine sample sizes across income and insurance groups
+income_insurance_rates |>
+  filter(insurance == "Uninsured")
+```
+
+The likelihood ratio test showed that including the interaction significantly improved model fit (χ² = 66.91, df = 10, p = 1.75 × 10⁻¹⁰). This provides statistical evidence that the relationship between household income and mammography usage differs by insurance status
+
+### Predictive Modeling of Mammography Utilization Among Insured Women
+
+An additional predictive analysis was conducted to evaluate how well household income, age, race/ethnicity, and educational attainment could distinguish between insured women who had and had not received a mammogram within the past two years. Logistic regression and random forest models were compared using 10 fold cross-validation.
+
+```{r}
+# Create a dataset for predictive modeling among insured women
+
+brfss_predictive <- brfss_recoded |>
+  filter(insurance == "Insured") |>
+  select(mammogram, income, age_group, race, education) |>
+  mutate(mammogram = factor(mammogram,
+    levels = c(0, 1),
+    labels = c("No", "Yes")))
+
+dim(brfss_predictive)
+
+glimpse(brfss_predictive)
+
+brfss_predictive |>
+  count(mammogram) |>
+  mutate(percentage = n / sum(n) * 100)
+```
+
+Of the 102,981 insured respondents, 77.7% reported receiving a mammogram within the past two years, while 22.3% did not. Stratified 10-fold cross-validation was used to maintain similar proportions of both outcomes across the folds. In each iteration, nine folds were used for training and one was used for validation. The same folds were used for both predictive models.
+
+### cross-validation folds
+
+```{r}
+library(tidymodels)
+library(randomForest)
+
+set.seed(1234)
+
+# Create 10-fold cross-validation
+brfss_folds <- vfold_cv(
+  brfss_predictive,
+  v = 10,
+  strata = mammogram
+)
+
+brfss_folds
+```
+
+### Logistic Regression
+
+```{r}
+# multivariable logistic regression model
+lr_model <- glm(
+  mammogram ~ income + age_group + race + education,
+  data = brfss_predictive,
+  family = binomial
+)
+
+# predicted probabilities
+lr_predicted <- predict(lr_model, type = "response")
+
+#  model specification
+lr_spec <- logistic_reg() |>
+  set_engine("glm") |>
+  set_mode("classification")
+
+# lr workflow
+lr_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_formula(mammogram ~ income + age_group + race + education)
+
+# Perform 10 fold cross-validation
+lr_fit_cv <- lr_wf |>
+  fit_resamples(
+    brfss_folds,
+    control = control_resamples(save_pred = TRUE)
+  )
+
+# get cross validation predictions
+lr_cv_predicted <- collect_predictions(lr_fit_cv)
+
+# Predictions from original training data
+lr_training_predicted <- data.frame(
+  mammogram = brfss_predictive$mammogram,
+  .pred_Yes = lr_predicted
+)
+```
+
+#### Random Forest Model
+
+A random forest classification model consisting of 250 decision trees was developed to evaluate whether a more complex modeling approach could improve prediction compared with logistic regression.
+
+```{r}
+set.seed(1234)
+
+# random forest model
+rf_model <- randomForest(
+  mammogram ~ income + age_group + race + education,
+  data = brfss_predictive,
+  ntree = 250,
+  mtry = 1,
+  importance = TRUE
+)
+
+# Identify important predictors
+sort(
+  importance(rf_model)[, "MeanDecreaseGini"],
+  decreasing = TRUE
+)
+
+# Obtain training predictions
+rf_training_predicted <- data.frame(
+  mammogram = brfss_predictive$mammogram,
+  .pred_Yes = predict(
+    rf_model,
+    newdata = brfss_predictive,
+    type = "prob"
+  )[, "Yes"]
+)
+
+# Random forest model specification
+rf_spec <- rand_forest(trees = 250, mtry = 1) |>
+  set_engine("randomForest") |>
+  set_mode("classification")
+
+# Create random forest workflow
+rf_wf <- workflow() |>
+  add_model(rf_spec) |>
+  add_formula(mammogram ~ income + age_group + race + education)
+
+# Perform 10-fold cross-validation
+rf_fit_cv <- rf_wf |>
+  fit_resamples(
+    brfss_folds,
+    control = control_resamples(save_pred = TRUE)
+  )
+
+# Collect cross-validation predictions
+rf_cv_predicted <- collect_predictions(rf_fit_cv)
+```
+
+Based on the variable importance scores from the random forest model, age was ranked as the most important predictor, followed by household income, education, and race/ethnicity.
+
+#### Comparison of Predictive Model Performance
+
+ROC curves and the AUC were used to evaluate how well each model distinguished between women who had and had not received a mammogram. An AUC of 0.5 indicates performance equivalent to chance, while an AUC of 1 indicates perfect discrimination.
+
+```{r}
+# ROC curves for logistic regression
+lr_training_roc <- roc_curve(
+  lr_training_predicted, mammogram,
+  .pred_Yes, event_level = "second"
+)
+
+lr_cv_roc <- roc_curve(
+  lr_cv_predicted, mammogram,
+  .pred_Yes, event_level = "second"
+)
+
+# ROC curves for random forest
+rf_training_roc <- roc_curve(
+  rf_training_predicted, mammogram,
+  .pred_Yes, event_level = "second"
+)
+
+rf_cv_roc <- roc_curve(
+  rf_cv_predicted, mammogram,
+  .pred_Yes, event_level = "second"
+)
+
+# Combine ROC curves for both models
+roc_combined <- bind_rows(
+  lr_training_roc |>
+    mutate(Model = "Logistic Regression - Training"),
+  lr_cv_roc |>
+    mutate(Model = "Logistic Regression - Cross-Validation"),
+  rf_training_roc |>
+    mutate(Model = "Random Forest - Training"),
+  rf_cv_roc |>
+    mutate(Model = "Random Forest - Cross-Validation")
+)
+
+# Plot ROC curves
+ggplot(roc_combined,
+       aes(x = 1 - specificity,
+           y = sensitivity,
+           color = Model)) +
+  geom_line(linewidth = 1) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    color = "gray"
+  ) +
+  labs(
+    title = "ROC Curves for Mammography Utilization",
+    subtitle = "Logistic Regression and Random Forest Among Insured Women",
+    x = "False Positive Rate",
+    y = "True Positive Rate",
+    color = "Model"
+  ) +
+  theme_minimal()
+```
+
+#### AUC comparison table
+
+```{r}
+# Compare model performance
+
+auc_comparison <- data.frame(
+  Model = c("Logistic Regression", "Random Forest"),
+
+  Training_AUC = c(
+    roc_auc(lr_training_predicted, mammogram,
+            .pred_Yes, event_level = "second")$.estimate,
+    roc_auc(rf_training_predicted, mammogram,
+            .pred_Yes, event_level = "second")$.estimate
+  ),
+
+  CV_AUC = c(
+    roc_auc(lr_cv_predicted, mammogram,
+            .pred_Yes, event_level = "second")$.estimate,
+    roc_auc(rf_cv_predicted, mammogram,
+            .pred_Yes, event_level = "second")$.estimate
+  )
+)
+
+auc_comparison
+```
+
+Logistic regression performed better than random forest, with a cross-validation AUC of 0.649 compared with 0.564. The small differences between training and cross-validation AUC values suggest little evidence of substantial overfitting. Neither model demonstrated strong predictive performance, which is expected as more variables and factors are needed. Although household income, age, race/ethnicity, and education were associated with mammography utilization, these variables alone had limited ability to predict whether an individual woman had received a mammogram.
+
+# Conclusion
+
+The main finding was that income-related differences persisted even after accounting for health insurance coverage. The association between income and mammography utilization was stronger among insured women, with adjusted odds ratios of 3.37 and 1.39 for the highest versus lowest income groups among insured and uninsured women. This suggests that having health insurance alone may not be sufficient to address income disparities in mammography utilization.
+
+Logistic regression performed better than random forest in the predictive analysis, with cross-validation AUC values of 0.649 and 0.564. Moreover, the weak predictive performance suggests that the characteristics examined in this study do not fully include the factors associated with individual screening behavior.
+
+There are several limitations to this project. Survey weights were not applied, meaning the results may not be representative of the entire U.S. population. Additionally, approximately 24% of eligible respondents were excluded due to missing information, which could introduce bias. The number of uninsured respondents (4,011) was considerably smaller than the number of insured respondents (102,981), especially in higher-income categories leading toestimates for these groups to be less reliable. Finally, the analysis only accounted for whether respondents had health insurance and did not consider differences in insurance plans, out-of-pocket costs, or whether respondents had insurance at the time of their mammogram
+
+Some Future improvements involve using the BRFSS survey weights and additional variables related to healthcare access, transportation, cost barriers, and access to a regular healthcare provider. Moreover, I would also narrow down the question more for better focus on the analysis. Examining these factors may help better explain why income-related differences in mammography utilization remain among women with health insurance.
