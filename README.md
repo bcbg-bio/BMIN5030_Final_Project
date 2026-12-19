@@ -1,19 +1,24 @@
-# BMIN5030 Final Project
+# M. PABON BMIN5030 Final Project
 
-This repository contains templates for the final written report and GitHub repository. Follow the instructions below to clone this repository, and then turn in your final project's code via a pull request to this repository.
+# Influenza Vaccine Response in FluPRINT
 
-1. To start, **fork** this BMIN503_Final_Project repository.
-1. **Clone** the forked repository to your computer.
-1. Modify the files provided, add your own, and **commit** changes to complete your final project.
-1. **Push**/sync the changes up to your GitHub account.
-1. Create a **pull request** on this, the original BMIN503_Final_Project, repository to turn in your final project.
+This project examines how the availability of vaccine-response outcomes and baseline immune assays affects which FluPRINT participants can be included in an analysis. Among participants with recorded outcomes, it explores associations between baseline cytokines, a 50-marker immune panel, a selected B-cell population, and antibody response. A related ImmPort study, SDY212, is analyzed separately to examine paired HAI responses in younger and older adults. SDY212 subjects are not assumed to match individual FluPRINT donors.
 
+## Files
 
-Follow the instructions [here][forking] if you are unsure what the above steps mean.
+- `Final_Project_PABON.qmd` — Quarto source containing the methods, R analysis, figures, and results.
+- `Final_Project_PABON.html` — rendered final report.
+- `data/fluprint_export.csv` — FluPRINT export used for the coverage and immune-marker analyses.
+- `data/raw_data_for_import.zip` — published FluPRINT raw-data archive used to inspect selected HAI source files.
+- `data/SDY212-DR68_Tab.zip` — ImmPort SDY212 tabular release used for the separate paired-HAI analysis.
 
-DUE DATE FOR FINAL VERSION: 12/18/25 11:59PM EST. This is a hard deadline. Turn in whatever you have by this date.
+## Reproducing the report
 
+Open `Final_Project_PABON.qmd` in the project directory and render it with Quarto. The report uses R and the `tidyverse` package. Keep the three input files at the paths shown above; the code reads them directly from the `data/` folder. The SDY212 analysis uses the smaller tabular ZIP, not the full ImmPort download.
 
-<!-- Links -->
-[forking]: https://guides.github.com/activities/forking/
+## Data sources
 
+- Tomic et al. (2019): https://doi.org/10.1038/s41597-019-0213-4
+- FluPRINT database: https://doi.org/10.5281/zenodo.3222451
+- FluPRINT raw-data archive: https://doi.org/10.5281/zenodo.3213899
+- ImmPort SDY212: https://doi.org/10.21430/M37NGTHMDS
