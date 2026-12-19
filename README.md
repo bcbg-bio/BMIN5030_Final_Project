@@ -1,19 +1,19 @@
-# BMIN5030 Final Project
+# Can psychological functioning predict adolescent smartphone use?
 
-This repository contains templates for the final written report and GitHub repository. Follow the instructions below to clone this repository, and then turn in your final project's code via a pull request to this repository.
+**Lani Tran - BMIN5030 Final Project**
 
-1. To start, **fork** this BMIN503_Final_Project repository.
-1. **Clone** the forked repository to your computer.
-1. Modify the files provided, add your own, and **commit** changes to complete your final project.
-1. **Push**/sync the changes up to your GitHub account.
-1. Create a **pull request** on this, the original BMIN503_Final_Project, repository to turn in your final project.
+My project examines whether measures of cognition, self-regulation, and psychopathology improve prediction of adolescent smartphone use beyond demographic characteristics. Using Year 6 data from the Adolescent Brain Cognitive Development (ABCD) Study, I compare ordinary least squares regression and LASSO using family-grouped five-fold cross-validation.
+The analysis examines total smartphone duration, app-specific behaviors, and differences between objectively recorded and self-reported smartphone use.
+Major softwares used were R, Quarto, tidyverse, arrow, glmnet, and knitr.
 
+## Repository contents
 
-Follow the instructions [here][forking] if you are unsure what the above steps mean.
+- `ABCD_Smartphone_Use_BMIN5030.qmd`: Project report and R analysis.
+- `ABCD_Smartphone_Use_BMIN5030.html`: Rendered report.
+- `README.md`: Project overview.
+- `.gitignore`: Excludes local data and analysis files.
 
-DUE DATE FOR FINAL VERSION: 12/18/25 11:59PM EST. This is a hard deadline. Turn in whatever you have by this date.
+## Data availability
 
-
-<!-- Links -->
-[forking]: https://guides.github.com/activities/forking/
-
+This project uses ABCD Release 7.1, available to authorized researchers through the NIH Brain Development Cohorts Data Hub. The underlying data are not distributed with this repository.
+Selected aggregate results are presented here, with additional descriptive analyses (still within approved-use) included in the course submission.
